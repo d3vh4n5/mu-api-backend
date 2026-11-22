@@ -21,6 +21,7 @@ import {
   ReasonDto,
   SearchDto,
   SetVipDto,
+  VipListQueryDto,
 } from './dto/admin.dto';
 
 type AdminRequest = {
@@ -59,6 +60,11 @@ export class AdminController {
   @Get('audit')
   audit(@Query() query: AuditQueryDto) {
     return this.adminService.audit(Number(query.limit ?? 50), query.target);
+  }
+
+  @Get('vips')
+  vips(@Query() query: VipListQueryDto) {
+    return this.adminService.vips(query.status ?? 'all');
   }
 
   @Get('accounts/:username')

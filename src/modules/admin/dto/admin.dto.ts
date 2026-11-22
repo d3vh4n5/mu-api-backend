@@ -1,5 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class SearchDto {
   @IsString()
@@ -32,6 +40,20 @@ export class SetVipDto extends OptionalReasonDto {
   @Min(1)
   @Max(3650)
   days?: number;
+
+  /**
+   * set (por defecto): el VIP vence en `days` días desde hoy.
+   * extend: suma `days` al vencimiento actual si el VIP sigue vigente.
+   */
+  @IsOptional()
+  @IsIn(['set', 'extend'], { message: 'Modo inválido' })
+  mode?: 'set' | 'extend';
+}
+
+export class VipListQueryDto {
+  @IsOptional()
+  @IsIn(['active', 'expired', 'all'], { message: 'Filtro inválido' })
+  status?: 'active' | 'expired' | 'all';
 }
 
 export class AuditQueryDto {

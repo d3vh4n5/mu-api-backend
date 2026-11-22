@@ -242,16 +242,95 @@ export class AdminService {
     return { message: `Cuenta ${username} desbaneada` };
   }
 
+  /** Cuentas con nivel VIP guardado (> 0), vigentes y/o vencidas. */
+  async vips(status: 'active' | 'expired' | 'all' = 'all') {
+    const now = new Date();
+    const accounts = await this.prisma.mEMB_INFO.findMany({
+      where: {
+        AccountLevel: { gt: 0 },
+        ...(status === 'active' ? { AccountExpireDate: { gt: now } } : {}),
+        ...(status === 'expired' ? { AccountExpireDate: { lte: now } } : {}),
+      },
+      select: {
+        memb___id: true,
+        memb_name: true,
+        mail_addr: true,
+        ctl1_code: true,
+        AccountLevel: true,
+        AccountExpireDate: true,
+      },
+      orderBy: { AccountExpireDate: 'asc' },
+      take: 1000,
+    });
+
+    const online = new Set(
+      (
+        await this.prisma.mEMB_STAT.findMany({
+          where: {
+            ConnectStat: 1,
+            memb___id: { in: accounts.map((a) => a.memb___id) },
+          },
+          select: { memb___id: true },
+        })
+      ).map((s) => s.memb___id),
+    );
+
+    const items = accounts.map((a) => {
+      const level = effectiveAccountLevel(
+        a.AccountLevel,
+        a.AccountExpireDate,
+        now,
+      );
+      return {
+        username: a.memb___id,
+        name: a.memb_name,
+        email: a.mail_addr ?? '',
+        status: this.accountStatus(a.ctl1_code),
+        storedAccountLevel: a.AccountLevel,
+        accountLevel: level,
+        expiresAt: a.AccountExpireDate,
+        active: level > 0,
+        online: online.has(a.memb___id),
+      };
+    });
+
+    const summary = { total: 0, expired: 0, byLevel: { 1: 0, 2: 0, 3: 0 } };
+    for (const item of items) {
+      if (item.active) {
+        summary.total += 1;
+        summary.byLevel[item.accountLevel as 1 | 2 | 3] += 1;
+      } else {
+        summary.expired += 1;
+      }
+    }
+
+    return { items, summary, checkedAt: now };
+  }
+
   async setVip(actor: AdminActor, username: string, dto: SetVipDto) {
     const account = await this.findAccount(username);
     if (dto.level > 0 && !dto.days) {
       throw new BadRequestException('Indicá la duración en días');
     }
+    const mode = dto.mode ?? 'set';
+    if (mode === 'extend' && dto.level === 0) {
+      throw new BadRequestException('Para quitar el VIP no se usa "extender"');
+    }
 
+    const now = Date.now();
+    const currentLevel = effectiveAccountLevel(
+      account.AccountLevel,
+      account.AccountExpireDate,
+    );
+    // Al extender, si el VIP sigue vigente se suma al vencimiento actual
+    const base =
+      mode === 'extend' && currentLevel > 0 && account.AccountExpireDate
+        ? account.AccountExpireDate.getTime()
+        : now;
     const expiresAt =
       dto.level > 0
-        ? new Date(Date.now() + (dto.days as number) * 24 * 60 * 60 * 1000)
-        : new Date();
+        ? new Date(base + (dto.days as number) * 24 * 60 * 60 * 1000)
+        : new Date(now);
 
     await this.prisma.mEMB_INFO.updateMany({
       where: { memb___id: username },
@@ -267,15 +346,19 @@ export class AdminService {
           level: account.AccountLevel,
           expiresAt: account.AccountExpireDate,
         },
-        to: { level: dto.level, expiresAt, days: dto.days ?? null },
+        to: { level: dto.level, expiresAt, days: dto.days ?? null, mode },
       },
     });
 
+    const online = await this.isOnline(username);
+    const relog = online
+      ? ' La cuenta está conectada: el cambio se aplica al volver a ingresar.'
+      : '';
     return {
       message:
-        dto.level > 0
-          ? `VIP ${dto.level} asignado a ${username} hasta el ${expiresAt.toLocaleDateString('es-AR')}`
-          : `Se quitó el VIP a ${username}`,
+        (dto.level > 0
+          ? `VIP ${dto.level} ${mode === 'extend' && base !== now ? 'extendido' : 'asignado'} a ${username} hasta el ${expiresAt.toLocaleString('es-AR')}.`
+          : `Se quitó el VIP a ${username}.`) + relog,
     };
   }
 

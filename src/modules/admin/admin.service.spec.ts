@@ -133,6 +133,62 @@ describe('AdminService', () => {
     expect(prisma.adminAuditLog.create).toHaveBeenCalledTimes(1);
   });
 
+  it('extender suma días al vencimiento actual si el VIP sigue vigente', async () => {
+    const current = new Date(Date.now() + 10 * 86_400_000);
+    const prisma = createPrismaMock([
+      { ...account('player'), AccountLevel: 2, AccountExpireDate: current },
+    ]);
+    const service = new AdminService(prisma as never);
+
+    await service.setVip(actor, 'player', {
+      level: 2,
+      days: 30,
+      mode: 'extend',
+    });
+
+    const call = prisma.mEMB_INFO.updateMany.mock.calls[0] as unknown as [
+      { data: { AccountLevel: number; AccountExpireDate: Date } },
+    ];
+    expect(call[0].data.AccountExpireDate.getTime()).toBe(
+      current.getTime() + 30 * 86_400_000,
+    );
+  });
+
+  it('extender un VIP vencido cuenta desde hoy', async () => {
+    const prisma = createPrismaMock([
+      {
+        ...account('player'),
+        AccountLevel: 1,
+        AccountExpireDate: new Date(Date.now() - 5 * 86_400_000),
+      },
+    ]);
+    const service = new AdminService(prisma as never);
+    const before = Date.now();
+
+    await service.setVip(actor, 'player', {
+      level: 1,
+      days: 7,
+      mode: 'extend',
+    });
+
+    const call = prisma.mEMB_INFO.updateMany.mock.calls[0] as unknown as [
+      { data: { AccountExpireDate: Date } },
+    ];
+    const days =
+      (call[0].data.AccountExpireDate.getTime() - before) / 86_400_000;
+    expect(days).toBeGreaterThan(6.99);
+    expect(days).toBeLessThan(7.01);
+  });
+
+  it('no permite extender con nivel 0', async () => {
+    const prisma = createPrismaMock([account('player')]);
+    const service = new AdminService(prisma as never);
+
+    await expect(
+      service.setVip(actor, 'player', { level: 0, days: 5, mode: 'extend' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('no da GM a un personaje baneado', async () => {
     const prisma = createPrismaMock(
       [],
