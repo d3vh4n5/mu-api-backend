@@ -15,6 +15,11 @@ La API corre como servicio de Windows **`api-mu`** (node-windows):
 
 La API se conecta con `mu_api`, no con `sa`: ver [DB_USER.md](DB_USER.md).
 
+## Monitoreo
+
+Avisos si algo se cae y reinicio automático de los servidores del MU: ver
+[MONITOREO.md](MONITOREO.md).
+
 ## Backups
 
 Backup diario de la base con verificación y copia fuera del VPS: ver
