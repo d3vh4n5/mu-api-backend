@@ -16,6 +16,7 @@ import { ClientPublishModule } from './modules/tools/client-publish/client-publi
 import { AccountModule } from './modules/account/account.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { NewsModule } from './modules/news/news.module';
+import { VipModule } from './modules/vip/vip.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
 import { AppThrottlerGuard } from './common/security/app-throttler.guard';
@@ -50,6 +51,7 @@ const devOnlyModules =
     AccountModule,
     AdminModule,
     NewsModule,
+    VipModule,
     ...devOnlyModules,
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],

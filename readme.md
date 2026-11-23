@@ -77,3 +77,29 @@ Variables (todas opcionales):
 **Importante:** con el puente, el ConnectServer ve a todos los jugadores web como `127.0.0.1`. Subir
 `MaxConnectionPerIP` en `ConnectServer.ini` (hoy 5, p. ej. a 200); el límite por jugador lo aplica el puente.
 El log `[Game]` muestra la IP real de cada conexión.
+
+## VIP: catálogo de precios
+
+`GET /api/v2/vip/plans` (público, sin key) devuelve precios, beneficios y el WhatsApp de pago.
+Lo usan la página `/vip` del front y el bot de cobro.
+
+- Precios y duraciones: `src/modules/vip/vip-plans.ts` (`PLANS`).
+- Reglas de reset/PK de cada nivel: salen de `src/modules/account/game-rules.ts`.
+- WhatsApp del bot: variable `VIP_WHATSAPP_NUMBER` (cualquier formato, se usan solo los dígitos).
+
+```json
+{
+  "currency": "ARS",
+  "paymentMethods": ["mercadopago"],
+  "contact": { "whatsapp": "5491178252013", "whatsappUrl": "https://wa.me/5491178252013" },
+  "plans": [
+    { "level": 1, "name": "VIP 1", "summary": "...",
+      "options": [{ "days": 30, "price": 4500 }, { "days": 90, "price": 12000 }],
+      "benefits": { "experience": "x120", "drop": "50%", "resetLevel": 390, "resetPoint": 500,
+                    "resetMoney": 4000000, "pkClearMoney": 3000000 } }
+  ]
+}
+```
+
+La web arma el link de WhatsApp con este texto (el bot puede parsearlo):
+`Hola! Quiero pagar con Mercado Pago el VIP 2 por 30 días para mi cuenta "usuario".`
