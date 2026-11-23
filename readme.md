@@ -74,8 +74,10 @@ Variables (todas opcionales):
 | `GAME_CLIENT_DATA_DIR` | `PUBLIC_DIR/downloads/Mu99bClassic/Client/Data` | Data del cliente |
 | `GAME_SERVER_DATA_DIR` | `../mu-server-config/Data` | Data de la config del server |
 
-**Importante:** con el puente, el ConnectServer ve a todos los jugadores web como `127.0.0.1`. Subir
-`MaxConnectionPerIP` en `ConnectServer.ini` (hoy 5, p. ej. a 200); el límite por jugador lo aplica el puente.
+**Importante:** con el puente, el ConnectServer y los GameServer ven a todos los jugadores web como `127.0.0.1`.
+Subir `MaxConnectionPerIP` (hoy 5, p. ej. a 200) en `ConnectServer.ini` **y** en `GameServerInfo - Common.dat`
+de cada GameServer; el límite por jugador lo aplica el puente. Revisar también `MaxConnectionPerHID`
+(5): si el cliente web manda el mismo HID para todos, también los limita.
 El log `[Game]` muestra la IP real de cada conexión.
 
 ## VIP: catálogo de precios
