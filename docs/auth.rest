@@ -6,6 +6,8 @@
 
 # Rate limit por IP (sin x-client-ip): login 10/min, register y
 # forgot-password 5 cada 15 min.
+# Con la key del BFF y TURNSTILE_SECRET_KEY configurada, login/register/forgot-password
+# exigen el header x-captcha-token (en desarrollo: XXXX.DUMMY.TOKEN.XXXX con la secret de prueba).
 
 ### Registrarse
 # ⚠️ Crea una cuenta REAL y manda un mail con la contraseña generada.

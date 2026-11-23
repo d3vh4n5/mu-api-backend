@@ -105,3 +105,33 @@ Lo usan la página `/vip` del front y el bot de cobro.
 
 La web arma el link de WhatsApp con este texto (el bot puede parsearlo):
 `Hola! Quiero pagar con Mercado Pago el VIP 2 por 30 días para mi cuenta "usuario".`
+
+## Captcha (Cloudflare Turnstile)
+
+Protege de bots el login de la web, el registro y "olvidé mi contraseña". Lo valida la API
+(`CaptchaGuard`); el front solo muestra el widget y reenvía el token en `x-captcha-token`.
+Es invisible para casi todos: solo pide un clic si Cloudflare sospecha.
+
+- Clientes directos (launcher, sin `SECRET_API_KEY`) no pasan por el captcha: los frena el
+  rate limit por IP (login 10/min).
+- Restablecer contraseña no lo necesita: solo funciona con el token secreto que llega por mail.
+- Sin `TURNSTILE_SECRET_KEY` el captcha está desactivado (desarrollo).
+- Si Cloudflare no responde, se rechaza (falla cerrado).
+
+### Activarlo
+
+1. En <https://dash.cloudflare.com> → **Turnstile** → *Add widget* (no hace falta tener el
+   dominio en Cloudflare). Hostnames: `mucampana.com`, `www.mucampana.com`. Modo: **Managed**.
+   Copiar la *site key* y la *secret key*.
+2. **Primero el front**: en Vercel, variable `PUBLIC_TURNSTILE_SITE_KEY=<site key>` y volver a
+   desplegar (se toma al compilar). Mientras la API no tenga la secret, el token se ignora.
+3. **Después la API**: en el `.env` del VPS, `TURNSTILE_SECRET_KEY=<secret key>` y reiniciar
+   (`net stop api-mu && net start api-mu`).
+4. Probar en la web: login, registro y olvidé mi contraseña.
+
+Al revés (secret en la API con el front sin widget) **nadie puede entrar desde la web**.
+Para desactivarlo de urgencia: vaciar `TURNSTILE_SECRET_KEY` y reiniciar la API.
+
+Claves de prueba de Cloudflare (desarrollo): site key `1x00000000000000000000AA`, secret que
+siempre aprueba `1x0000000000000000000000000000000AA`, secret que siempre rechaza
+`2x0000000000000000000000000000000AA`; token de prueba `XXXX.DUMMY.TOKEN.XXXX`.
