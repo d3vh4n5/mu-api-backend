@@ -85,7 +85,9 @@ El log `[Game]` muestra la IP real de cada conexión.
 `GET /api/v2/vip/plans` (público, sin key) devuelve precios, beneficios y el WhatsApp de pago.
 Lo usan la página `/vip` del front y el bot de cobro.
 
-- Precios y duraciones: `src/modules/vip/vip-plans.ts` (`PLANS`).
+- Se vende **un solo VIP**, que se acredita como `AccountLevel` 2 (`VIP_LEVEL`): los beneficios
+  en el juego son los `_AL2` de la config del MU.
+- Precios y duraciones (7, 15 y 30 días): `src/modules/vip/vip-plans.ts` (`PLANS`).
 - Reglas de reset/PK de cada nivel: salen de `src/modules/account/game-rules.ts`.
 - WhatsApp del bot: variable `VIP_WHATSAPP_NUMBER` (cualquier formato, se usan solo los dígitos).
 
@@ -95,16 +97,16 @@ Lo usan la página `/vip` del front y el bot de cobro.
   "paymentMethods": ["mercadopago"],
   "contact": { "whatsapp": "5491178252013", "whatsappUrl": "https://wa.me/5491178252013" },
   "plans": [
-    { "level": 1, "name": "VIP 1", "summary": "...",
-      "options": [{ "days": 30, "price": 4500 }, { "days": 90, "price": 12000 }],
-      "benefits": { "experience": "x120", "drop": "50%", "resetLevel": 390, "resetPoint": 500,
-                    "resetMoney": 4000000, "pkClearMoney": 3000000 } }
+    { "level": 2, "name": "VIP", "summary": "...",
+      "options": [{ "days": 7, "price": 2500 }, { "days": 15, "price": 4500 }, { "days": 30, "price": 7500 }],
+      "benefits": { "experience": "x130", "drop": "60%", "resetLevel": 370, "resetPoint": 600,
+                    "resetMoney": 3000000, "pkClearMoney": 1500000 } }
   ]
 }
 ```
 
 La web arma el link de WhatsApp con este texto (el bot puede parsearlo):
-`Hola! Quiero pagar con Mercado Pago el VIP 2 por 30 días para mi cuenta "usuario".`
+`Hola! Quiero pagar con Mercado Pago el VIP por 30 días para mi cuenta "usuario".`
 
 ## Captcha (Cloudflare Turnstile)
 

@@ -3,11 +3,16 @@ import { AccountLevel, rulesFor } from '../account/game-rules';
 /**
  * Planes VIP a la venta. Fuente única para la web y para el bot de cobro.
  *
- * Los niveles (1..3) son los AccountLevel de MEMB_INFO; las reglas de reset y
- * PK salen de game-rules.ts. Para cambiar precios, editá solo PLANS.
+ * Se vende un solo VIP, que se acredita como AccountLevel VIP_LEVEL en
+ * MEMB_INFO (los beneficios del servidor son los _AL2 de la config del MU).
+ * Las reglas de reset y PK salen de game-rules.ts. Para cambiar precios o
+ * duraciones, editá solo PLANS.
  */
 
 export const VIP_CURRENCY = 'ARS';
+
+/** Nivel de cuenta que se acredita al comprar el VIP. */
+export const VIP_LEVEL = 2;
 
 export interface VipPriceOption {
   /** Días que se suman (o fijan) al vencimiento del VIP. */
@@ -28,37 +33,16 @@ interface VipPlanDefinition {
 
 const PLANS: VipPlanDefinition[] = [
   {
-    level: 1,
-    name: 'VIP 1',
-    summary: 'Más experiencia y drop, resets más baratos.',
-    experience: 'x120',
-    drop: '50%',
-    options: [
-      { days: 30, price: 4_500 },
-      { days: 90, price: 12_000 },
-    ],
-  },
-  {
-    level: 2,
-    name: 'VIP 2',
-    summary: 'Mejor tasa de joyas y Chaos Mix, reset desde nivel 370.',
+    level: VIP_LEVEL,
+    name: 'VIP',
+    summary:
+      'Experiencia x130, más drop, mejores tasas de joyas y Chaos Mix, reset desde nivel 370 con 600 puntos.',
     experience: 'x130',
     drop: '60%',
     options: [
+      { days: 7, price: 2_500 },
+      { days: 15, price: 4_500 },
       { days: 30, price: 7_500 },
-      { days: 90, price: 20_000 },
-    ],
-  },
-  {
-    level: 3,
-    name: 'VIP 3',
-    summary:
-      'Máximos beneficios: x150, reset desde nivel 350 y 800 puntos por reset.',
-    experience: 'x150',
-    drop: '70%',
-    options: [
-      { days: 30, price: 12_000 },
-      { days: 90, price: 32_000 },
     ],
   },
 ];

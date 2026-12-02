@@ -1,5 +1,5 @@
 import { LEVEL_RULES } from '../account/game-rules';
-import { buildVipCatalog, normalizeWhatsapp } from './vip-plans';
+import { VIP_LEVEL, buildVipCatalog, normalizeWhatsapp } from './vip-plans';
 
 describe('vip-plans', () => {
   it('normaliza el número de WhatsApp a solo dígitos', () => {
@@ -21,29 +21,31 @@ describe('vip-plans', () => {
     expect(buildVipCatalog('').contact).toBeNull();
   });
 
-  it('incluye los niveles 1 a 3 con precios positivos y reglas del juego', () => {
+  it('vende un solo VIP, con el nivel de cuenta y las reglas del juego de ese nivel', () => {
     const { plans } = buildVipCatalog('1');
-    expect(plans.map((p) => p.level)).toEqual([1, 2, 3]);
-    for (const plan of plans) {
-      expect(plan.options.length).toBeGreaterThan(0);
-      for (const o of plan.options) {
-        expect(Number.isInteger(o.price)).toBe(true);
-        expect(o.price).toBeGreaterThan(0);
-        expect(o.days).toBeGreaterThan(0);
-      }
-      expect(plan.benefits.resetLevel).toBe(LEVEL_RULES.resetLevel[plan.level]);
-      expect(plan.benefits.resetPoint).toBe(LEVEL_RULES.resetPoint[plan.level]);
+    expect(plans).toHaveLength(1);
+    const [plan] = plans;
+    expect(plan.level).toBe(VIP_LEVEL);
+    expect(plan.benefits.resetLevel).toBe(LEVEL_RULES.resetLevel[VIP_LEVEL]);
+    expect(plan.benefits.resetPoint).toBe(LEVEL_RULES.resetPoint[VIP_LEVEL]);
+  });
+
+  it('ofrece 7, 15 y 30 días con precios enteros y positivos', () => {
+    const [plan] = buildVipCatalog('1').plans;
+    expect(plan.options.map((o) => o.days)).toEqual([7, 15, 30]);
+    for (const o of plan.options) {
+      expect(Number.isInteger(o.price)).toBe(true);
+      expect(o.price).toBeGreaterThan(0);
     }
   });
 
-  it('un nivel más alto nunca cuesta menos por la misma duración', () => {
-    const { plans } = buildVipCatalog('1');
-    const price = (level: number, days: number) =>
-      plans.find((p) => p.level === level)?.options.find((o) => o.days === days)
-        ?.price ?? 0;
-    for (const days of [30, 90]) {
-      expect(price(2, days)).toBeGreaterThan(price(1, days));
-      expect(price(3, days)).toBeGreaterThan(price(2, days));
+  it('más días cuestan más en total pero menos por día', () => {
+    const [plan] = buildVipCatalog('1').plans;
+    for (let i = 1; i < plan.options.length; i++) {
+      const prev = plan.options[i - 1];
+      const cur = plan.options[i];
+      expect(cur.price).toBeGreaterThan(prev.price);
+      expect(cur.price / cur.days).toBeLessThan(prev.price / prev.days);
     }
   });
 });
