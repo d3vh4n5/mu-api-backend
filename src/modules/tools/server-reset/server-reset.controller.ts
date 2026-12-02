@@ -10,7 +10,7 @@ export class ServerResetController {
 
   @Post()
   reset(@Body() dto: ServerResetDto = new ServerResetDto()) {
-    return 'command disabled';
+    // return 'command disabled';
     return this.serverResetService.reset(dto);
   }
 }
