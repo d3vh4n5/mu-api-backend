@@ -2,8 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { exec } from 'child_process';
 import net from 'net';
 import { CONFIG } from '../../constants/config';
+import { PrismaService } from '../../prisma/prisma.service';
 
 export type ServiceStatus = 'running' | 'stopped' | 'not_installed' | 'unknown';
+
+export type CheckState = 'up' | 'down';
+
+export interface StatusReport {
+  /** true solo si todos los chequeos están "up" */
+  ok: boolean;
+  checkedAt: string;
+  checks: Record<string, CheckState>;
+}
+
+const DATABASE_TIMEOUT_MS = 3000;
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
@@ -21,6 +33,60 @@ export function parseListeningPorts(netstatOutput: string): Set<number> {
 
 @Injectable()
 export class HealthService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Estado general para monitoreo externo (UptimeRobot, etc.): base de datos y
+   * puertos de cada servidor del MU.
+   */
+  async getStatus(): Promise<StatusReport> {
+    const ports = CONFIG.MU_PORTS;
+    const portTargets: [string, number][] = [
+      ['connectServer', ports.connectServer],
+      ['dataServer', ports.dataServer],
+      ['joinServer', ports.joinServer],
+      ['gameServer1', ports.gameServer],
+    ];
+    if (ports.gameServer2 > 0) {
+      portTargets.push(['gameServer2', ports.gameServer2]);
+    }
+
+    const [database, portMap] = await Promise.all([
+      this.checkDatabase(),
+      this.checkPorts(portTargets.map(([, port]) => port)),
+    ]);
+
+    const checks: Record<string, CheckState> = {
+      database: database ? 'up' : 'down',
+    };
+    for (const [name, port] of portTargets) {
+      checks[name] = portMap.get(port) ? 'up' : 'down';
+    }
+
+    return {
+      ok: Object.values(checks).every((state) => state === 'up'),
+      checkedAt: new Date().toISOString(),
+      checks,
+    };
+  }
+
+  /** True si la base responde a un SELECT 1 en menos de 3 segundos. */
+  async checkDatabase(): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), DATABASE_TIMEOUT_MS);
+    });
+    const query = this.prisma.$queryRaw`SELECT 1 AS ok`.then(
+      () => true,
+      () => false,
+    );
+    try {
+      return await Promise.race([query, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Estado de un servicio de Windows (solo funciona corriendo en el VPS). */
   async checkService(name: string): Promise<ServiceStatus> {
     return new Promise((resolve) => {

@@ -1,35 +1,60 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
-import { HealthService } from './health.service';
+import { Controller, Get, Header, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { HealthService, StatusReport } from './health.service';
 import { HealthResponseDto } from './dto/res/health-response.dto';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { CONFIG } from '../../constants/config';
 
-/** La web consulta cada 30 s por visitante: con esto se chequea a lo sumo una vez cada 30 s. */
+/**
+ * La web consulta cada 30 s por visitante y /status es público: con esto cada
+ * chequeo corre a lo sumo una vez cada 30 s, haya los pedidos que haya.
+ */
 const CACHE_TTL_MS = 30_000;
 
+/** Envuelve una función async para reutilizar su resultado durante `ttlMs`. Los errores no se cachean. */
+function cached<T>(fn: () => Promise<T>, ttlMs = CACHE_TTL_MS) {
+  let entry: { at: number; value: Promise<T> } | null = null;
+  return (): Promise<T> => {
+    const now = Date.now();
+    if (!entry || now - entry.at > ttlMs) {
+      const value = fn();
+      entry = { at: now, value };
+      value.catch(() => {
+        if (entry?.value === value) entry = null;
+      });
+    }
+    return entry.value;
+  };
+}
+
 @Controller('health')
-@UseGuards(ApiKeyGuard)
 export class HealthController {
-  private cache: { at: number; value: Promise<HealthResponseDto> } | null =
-    null;
+  private readonly publicStatus = cached(() => this.healthService.getStatus());
+  private readonly readiness = cached(() => this.computeReadiness());
 
   constructor(private readonly healthService: HealthService) {}
 
-  @Get('/readiness')
-  getStatus(): Promise<HealthResponseDto> {
-    const now = Date.now();
-    if (!this.cache || now - this.cache.at > CACHE_TTL_MS) {
-      const value = this.computeStatus();
-      this.cache = { at: now, value };
-      // Si falla, no dejamos el error cacheado.
-      value.catch(() => {
-        if (this.cache?.value === value) this.cache = null;
-      });
-    }
-    return this.cache.value;
+  /**
+   * Público, para monitoreo externo: 200 si todo anda, 503 si algo está caído.
+   * Solo dice qué está arriba o abajo (sin IPs ni detalles internos).
+   */
+  @Get('/status')
+  @Header('Cache-Control', 'no-store')
+  async getPublicStatus(
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StatusReport> {
+    const status = await this.publicStatus();
+    if (!status.ok) res.status(503);
+    return status;
   }
 
-  private async computeStatus(): Promise<HealthResponseDto> {
+  @Get('/readiness')
+  @UseGuards(ApiKeyGuard)
+  getStatus(): Promise<HealthResponseDto> {
+    return this.readiness();
+  }
+
+  private async computeReadiness(): Promise<HealthResponseDto> {
     const ports = CONFIG.MU_PORTS;
     const [gameDaemon, joinDaemon, connectDaemon, dataDaemon, portMap] =
       await Promise.all([

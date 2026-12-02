@@ -10,3 +10,6 @@ x-api-key: {{apiKey}}
 ### Sin API key (debe responder 401)
 # ⚠️ 5 fallos de key bloquean tu IP 15 minutos.
 GET {{baseUrl}}/health/readiness
+
+### Estado público para monitoreo externo: 200 si todo anda, 503 si algo está caído
+GET {{baseUrl}}/health/status

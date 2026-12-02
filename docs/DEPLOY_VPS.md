@@ -11,6 +11,20 @@ La API corre como servicio de Windows **`api-mu`** (node-windows):
   (no está en git). Se sirve en `/downloads/...` y pide `x-api-key`.
 - `C:\API\.env` → ver `.env.example`. **`NODE_ENV=production`**.
 
+## Usuario de la base
+
+La API se conecta con `mu_api`, no con `sa`: ver [DB_USER.md](DB_USER.md).
+
+## Monitoreo
+
+Avisos si algo se cae y reinicio automático de los servidores del MU: ver
+[MONITOREO.md](MONITOREO.md).
+
+## Backups
+
+Backup diario de la base con verificación y copia fuera del VPS: ver
+[BACKUP.md](BACKUP.md). Instalarlo **antes** de abrir el servidor.
+
 ## Actualizar
 
 Ejecutar `update_api.bat` como Administrador. El script detiene el servicio,

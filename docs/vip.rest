@@ -1,0 +1,4 @@
+@baseUrl = {{$dotenv API_BASE_URL}}
+
+### Catálogo VIP (público): precios, beneficios y WhatsApp de pago
+GET {{baseUrl}}/api/v2/vip/plans

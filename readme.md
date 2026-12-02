@@ -74,6 +74,64 @@ Variables (todas opcionales):
 | `GAME_CLIENT_DATA_DIR` | `PUBLIC_DIR/downloads/Mu99bClassic/Client/Data` | Data del cliente |
 | `GAME_SERVER_DATA_DIR` | `../mu-server-config/Data` | Data de la config del server |
 
-**Importante:** con el puente, el ConnectServer ve a todos los jugadores web como `127.0.0.1`. Subir
-`MaxConnectionPerIP` en `ConnectServer.ini` (hoy 5, p. ej. a 200); el límite por jugador lo aplica el puente.
+**Importante:** con el puente, el ConnectServer y los GameServer ven a todos los jugadores web como `127.0.0.1`.
+Subir `MaxConnectionPerIP` (hoy 5, p. ej. a 200) en `ConnectServer.ini` **y** en `GameServerInfo - Common.dat`
+de cada GameServer; el límite por jugador lo aplica el puente. Revisar también `MaxConnectionPerHID`
+(5): si el cliente web manda el mismo HID para todos, también los limita.
 El log `[Game]` muestra la IP real de cada conexión.
+
+## VIP: catálogo de precios
+
+`GET /api/v2/vip/plans` (público, sin key) devuelve precios, beneficios y el WhatsApp de pago.
+Lo usan la página `/vip` del front y el bot de cobro.
+
+- Precios y duraciones: `src/modules/vip/vip-plans.ts` (`PLANS`).
+- Reglas de reset/PK de cada nivel: salen de `src/modules/account/game-rules.ts`.
+- WhatsApp del bot: variable `VIP_WHATSAPP_NUMBER` (cualquier formato, se usan solo los dígitos).
+
+```json
+{
+  "currency": "ARS",
+  "paymentMethods": ["mercadopago"],
+  "contact": { "whatsapp": "5491178252013", "whatsappUrl": "https://wa.me/5491178252013" },
+  "plans": [
+    { "level": 1, "name": "VIP 1", "summary": "...",
+      "options": [{ "days": 30, "price": 4500 }, { "days": 90, "price": 12000 }],
+      "benefits": { "experience": "x120", "drop": "50%", "resetLevel": 390, "resetPoint": 500,
+                    "resetMoney": 4000000, "pkClearMoney": 3000000 } }
+  ]
+}
+```
+
+La web arma el link de WhatsApp con este texto (el bot puede parsearlo):
+`Hola! Quiero pagar con Mercado Pago el VIP 2 por 30 días para mi cuenta "usuario".`
+
+## Captcha (Cloudflare Turnstile)
+
+Protege de bots el login de la web, el registro y "olvidé mi contraseña". Lo valida la API
+(`CaptchaGuard`); el front solo muestra el widget y reenvía el token en `x-captcha-token`.
+Es invisible para casi todos: solo pide un clic si Cloudflare sospecha.
+
+- Clientes directos (launcher, sin `SECRET_API_KEY`) no pasan por el captcha: los frena el
+  rate limit por IP (login 10/min).
+- Restablecer contraseña no lo necesita: solo funciona con el token secreto que llega por mail.
+- Sin `TURNSTILE_SECRET_KEY` el captcha está desactivado (desarrollo).
+- Si Cloudflare no responde, se rechaza (falla cerrado).
+
+### Activarlo
+
+1. En <https://dash.cloudflare.com> → **Turnstile** → *Add widget* (no hace falta tener el
+   dominio en Cloudflare). Hostnames: `mucampana.com`, `www.mucampana.com`. Modo: **Managed**.
+   Copiar la *site key* y la *secret key*.
+2. **Primero el front**: en Vercel, variable `PUBLIC_TURNSTILE_SITE_KEY=<site key>` y volver a
+   desplegar (se toma al compilar). Mientras la API no tenga la secret, el token se ignora.
+3. **Después la API**: en el `.env` del VPS, `TURNSTILE_SECRET_KEY=<secret key>` y reiniciar
+   (`net stop api-mu && net start api-mu`).
+4. Probar en la web: login, registro y olvidé mi contraseña.
+
+Al revés (secret en la API con el front sin widget) **nadie puede entrar desde la web**.
+Para desactivarlo de urgencia: vaciar `TURNSTILE_SECRET_KEY` y reiniciar la API.
+
+Claves de prueba de Cloudflare (desarrollo): site key `1x00000000000000000000AA`, secret que
+siempre aprueba `1x0000000000000000000000000000000AA`, secret que siempre rechaza
+`2x0000000000000000000000000000000AA`; token de prueba `XXXX.DUMMY.TOKEN.XXXX`.
