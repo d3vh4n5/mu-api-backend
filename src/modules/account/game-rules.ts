@@ -26,7 +26,7 @@ export const CLASS_CODES = {
 export const LEVEL_RULES = {
   resetLevel: [400, 390, 370, 350],
   resetMoney: [5_000_000, 4_000_000, 3_000_000, 1_000_000],
-  resetPoint: [400, 500, 600, 800],
+  resetPoint: [400, 500, 800, 800],
   resetCount: [1, 1, 1, 1],
   resetLimit: [300, 300, 300, 300],
   pkClearMoney: [5_000_000, 3_000_000, 1_500_000, 500_000],

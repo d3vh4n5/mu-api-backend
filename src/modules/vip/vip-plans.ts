@@ -36,8 +36,8 @@ const PLANS: VipPlanDefinition[] = [
     level: VIP_LEVEL,
     name: 'VIP',
     summary:
-      'Experiencia x130, más drop, mejores tasas de joyas y Chaos Mix, reset desde nivel 370 con 600 puntos.',
-    experience: 'x130',
+      'Experiencia x200, más drop, mejores tasas de joyas y Chaos Mix, reset desde nivel 370 con 800 puntos.',
+    experience: 'x200',
     drop: '60%',
     options: [
       { days: 7, price: 2_500 },

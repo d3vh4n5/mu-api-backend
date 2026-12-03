@@ -99,7 +99,7 @@ Lo usan la página `/vip` del front y el bot de cobro.
   "plans": [
     { "level": 2, "name": "VIP", "summary": "...",
       "options": [{ "days": 7, "price": 2500 }, { "days": 15, "price": 4500 }, { "days": 30, "price": 7500 }],
-      "benefits": { "experience": "x130", "drop": "60%", "resetLevel": 370, "resetPoint": 600,
+      "benefits": { "experience": "x200", "drop": "60%", "resetLevel": 370, "resetPoint": 800,
                     "resetMoney": 3000000, "pkClearMoney": 1500000 } }
   ]
 }
