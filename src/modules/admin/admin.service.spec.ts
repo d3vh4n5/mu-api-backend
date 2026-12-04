@@ -44,6 +44,10 @@ function createPrismaMock(
 }
 
 const actor = { username: 'boss', ip: '1.2.3.4' };
+
+function benefitsMock(logs: unknown[] = []) {
+  return { logsFor: jest.fn(() => Promise.resolve(logs)) };
+}
 const account = (memb___id: string, ctl1_code = '0'): Account => ({
   memb___id,
   ctl1_code,
@@ -54,7 +58,7 @@ const account = (memb___id: string, ctl1_code = '0'): Account => ({
 describe('AdminService', () => {
   it('banea una cuenta normal y lo registra en auditoría', async () => {
     const prisma = createPrismaMock([account('boss', '8'), account('cheater')]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await service.banAccount(actor, 'cheater', 'Uso de speed hack');
 
@@ -76,7 +80,7 @@ describe('AdminService', () => {
 
   it('no permite banear la propia cuenta', async () => {
     const prisma = createPrismaMock([account('boss', '8')]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await expect(
       service.banAccount(actor, 'boss', 'test'),
@@ -89,7 +93,7 @@ describe('AdminService', () => {
       account('boss', '8'),
       account('otro', '32'),
     ]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await expect(
       service.banAccount(actor, 'otro', 'test'),
@@ -99,7 +103,7 @@ describe('AdminService', () => {
 
   it('falla si la cuenta no existe', async () => {
     const prisma = createPrismaMock([]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await expect(
       service.banAccount(actor, 'nadie', 'test'),
@@ -108,7 +112,7 @@ describe('AdminService', () => {
 
   it('VIP con nivel > 0 exige duración', async () => {
     const prisma = createPrismaMock([account('player')]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await expect(
       service.setVip(actor, 'player', { level: 2 }),
@@ -117,7 +121,7 @@ describe('AdminService', () => {
 
   it('asigna VIP con vencimiento y lo audita', async () => {
     const prisma = createPrismaMock([account('player')]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
     const before = Date.now();
 
     await service.setVip(actor, 'player', { level: 3, days: 30 });
@@ -138,7 +142,7 @@ describe('AdminService', () => {
     const prisma = createPrismaMock([
       { ...account('player'), AccountLevel: 2, AccountExpireDate: current },
     ]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await service.setVip(actor, 'player', {
       level: 2,
@@ -162,7 +166,7 @@ describe('AdminService', () => {
         AccountExpireDate: new Date(Date.now() - 5 * 86_400_000),
       },
     ]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
     const before = Date.now();
 
     await service.setVip(actor, 'player', {
@@ -182,7 +186,7 @@ describe('AdminService', () => {
 
   it('no permite extender con nivel 0', async () => {
     const prisma = createPrismaMock([account('player')]);
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await expect(
       service.setVip(actor, 'player', { level: 0, days: 5, mode: 'extend' }),
@@ -194,7 +198,7 @@ describe('AdminService', () => {
       [],
       [{ Name: 'Pepe', AccountID: 'x', CtlCode: 1 }],
     );
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await expect(service.grantGm(actor, 'Pepe')).rejects.toBeInstanceOf(
       BadRequestException,
@@ -207,7 +211,7 @@ describe('AdminService', () => {
       [],
       [{ Name: 'Pepe', AccountID: 'x', CtlCode: 0 }],
     );
-    const service = new AdminService(prisma as never);
+    const service = new AdminService(prisma as never, benefitsMock() as never);
 
     await service.banCharacter(actor, 'Pepe', 'Insultos');
 
@@ -223,5 +227,24 @@ describe('AdminService', () => {
       previousCode: 0,
       newCode: 1,
     });
+  });
+});
+
+describe('AdminService.accountDetail — beneficios', () => {
+  it('incluye los beneficios recibidos por la cuenta', async () => {
+    const prisma = {
+      ...createPrismaMock([account('pepe')]),
+      character: { findMany: jest.fn(() => Promise.resolve([])) },
+      accountCharacter: { findUnique: jest.fn(() => Promise.resolve(null)) },
+      adminAuditLog: { findMany: jest.fn(() => Promise.resolve([])) },
+    };
+    const logs = [{ kind: 'activity', promotionName: 'Finde', vipDays: 3 }];
+    const benefits = benefitsMock(logs);
+    const service = new AdminService(prisma as never, benefits as never);
+
+    const detail = await service.accountDetail('pepe');
+
+    expect(benefits.logsFor).toHaveBeenCalledWith('pepe');
+    expect(detail.benefits).toEqual(logs);
   });
 });

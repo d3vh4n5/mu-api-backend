@@ -9,7 +9,14 @@ import { UserMapper } from './mappers/user.mapper';
 export class UserRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(createUserDto: CreateUserDto): Promise<User> {
+  /**
+   * vip: nivel y vencimiento de bienvenida (BenefitsService). El vencimiento
+   * está en hora del SQL Server, igual que lo compara el juego.
+   */
+  async create(
+    createUserDto: CreateUserDto,
+    vip: { accountLevel: number; expiresAt: Date },
+  ): Promise<User> {
     const result = await this.prisma.mEMB_INFO.create({
       data: {
         // Campos variables
@@ -36,9 +43,9 @@ export class UserRepository {
         out__days: new Date(),
         true_days: new Date(),
 
-        // Si tu tabla tiene AccountLevel y otros campos nuevos de Season alta:
-        AccountLevel: 0,
-        AccountExpireDate: new Date(),
+        // VIP de bienvenida (0 = sin VIP)
+        AccountLevel: vip.accountLevel,
+        AccountExpireDate: vip.expiresAt,
       },
     });
 

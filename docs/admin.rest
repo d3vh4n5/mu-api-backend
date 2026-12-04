@@ -72,3 +72,83 @@ x-api-key: {{apiKey}}
 Content-Type: application/json
 
 {}
+
+### ---------------------------------------------------------------- Beneficios
+# Fechas en hora del SQL Server, sin zona: AAAA-MM-DDTHH:mm
+
+### Beneficios: config fija, promos y qué rige ahora (incluye serverNow)
+GET {{baseUrl}}/admin/benefits
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+
+### Bienvenida fija (cuando no hay promo de bienvenida)
+PUT {{baseUrl}}/admin/benefits/default
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{ "vipEnabled": true, "vipMode": "days", "vipDays": 3, "vipUntil": null, "bonusPoints": 10 }
+
+### Crear promo de bienvenida (VIP hasta una fecha + puntos)
+POST {{baseUrl}}/admin/promotions
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{
+	"type": "welcome",
+	"name": "Lanzamiento",
+	"startsAt": "2026-12-20T18:00",
+	"endsAt": "2027-01-05T00:00",
+	"vipEnabled": true,
+	"vipMode": "until",
+	"vipDays": null,
+	"vipUntil": "2027-01-10T00:00",
+	"bonusPoints": 50
+}
+
+### Crear promo de actividad (solo VIP en días, se suma al VIP pago)
+POST {{baseUrl}}/admin/promotions
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{
+	"type": "activity",
+	"name": "Finde x2",
+	"startsAt": "2027-01-09T00:00",
+	"endsAt": "2027-01-11T00:00",
+	"vipEnabled": true,
+	"vipMode": "days",
+	"vipDays": 3,
+	"vipUntil": null,
+	"bonusPoints": 0
+}
+
+### Editar promo (vigente: solo nombre y fin)
+PUT {{baseUrl}}/admin/promotions/1
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{
+	"type": "welcome",
+	"name": "Lanzamiento extendido",
+	"startsAt": "2026-12-20T18:00",
+	"endsAt": "2027-01-08T00:00",
+	"vipEnabled": true,
+	"vipMode": "until",
+	"vipDays": null,
+	"vipUntil": "2027-01-10T00:00",
+	"bonusPoints": 50
+}
+
+### Cancelar promo (lo ya otorgado se mantiene)
+POST {{baseUrl}}/admin/promotions/1/cancel
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+
+### Borrar promo (solo si no empezó)
+DELETE {{baseUrl}}/admin/promotions/2
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}

@@ -17,6 +17,7 @@ import { AccountModule } from './modules/account/account.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { NewsModule } from './modules/news/news.module';
 import { VipModule } from './modules/vip/vip.module';
+import { BenefitsModule } from './modules/benefits/benefits.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
 import { AppThrottlerGuard } from './common/security/app-throttler.guard';
@@ -52,6 +53,7 @@ const devOnlyModules =
     AdminModule,
     NewsModule,
     VipModule,
+    BenefitsModule,
     ...devOnlyModules,
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],

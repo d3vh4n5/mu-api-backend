@@ -71,6 +71,17 @@ export class ServerResetService {
         'DELETE FROM [dbo].[EventGoldenArcher]',
       );
 
+      // Registro de beneficios (promos): se va con lo que se borra
+      if (resetMembInfo) {
+        await transaction.$executeRawUnsafe(
+          'DELETE FROM [dbo].[PlayerBenefitLog]',
+        );
+      } else if (resetCharacters) {
+        await transaction.$executeRawUnsafe(
+          "DELETE FROM [dbo].[PlayerBenefitLog] WHERE [Kind] = 'character'",
+        );
+      }
+
       if (resetMembInfo) {
         await transaction.$executeRawUnsafe('DELETE FROM [dbo].[MEMB_INFO]');
       }

@@ -18,6 +18,8 @@ import {
   writeAdminAudit,
 } from '../../common/audit/admin-audit';
 
+import { BenefitsService } from '../benefits/benefits.service';
+
 export type { AdminActor } from '../../common/audit/admin-audit';
 
 const CHARACTER_BANNED = 1;
@@ -26,7 +28,10 @@ const CHARACTER_NORMAL = 0;
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly benefitsService: BenefitsService,
+  ) {}
 
   // ---------------------------------------------------------------- lectura
 
@@ -91,7 +96,7 @@ export class AdminService {
 
   async accountDetail(username: string) {
     const account = await this.findAccount(username);
-    const [stat, characters, slots, audit] = await Promise.all([
+    const [stat, characters, slots, audit, benefits] = await Promise.all([
       this.prisma.mEMB_STAT.findUnique({ where: { memb___id: username } }),
       this.prisma.character.findMany({
         where: { AccountID: username },
@@ -112,6 +117,7 @@ export class AdminService {
       }),
       this.prisma.accountCharacter.findUnique({ where: { Id: username } }),
       this.auditFor(username),
+      this.benefitsService.logsFor(username),
     ]);
 
     return {
@@ -155,6 +161,8 @@ export class AdminService {
         },
       })),
       audit,
+      /** VIP y puntos recibidos por bienvenida o promos (fechas en hora del servidor). */
+      benefits,
     };
   }
 

@@ -336,3 +336,59 @@ model News {
 
   @@index([Published, PublishedAt], map: "IX_News_Published_PublishedAt")
 }
+
+/// Config fija de beneficios de bienvenida (una sola fila, Id = 1).
+/// Fechas en hora del SQL Server (GETDATE()), ver benefits/server-clock.ts.
+model NewPlayerBenefits {
+  Id          Int       @id(map: "PK_NewPlayerBenefits")
+  VipEnabled  Boolean   @default(false, map: "DF_NewPlayerBenefits_VipEnabled")
+  /// days | until
+  VipMode     String    @default("days", map: "DF_NewPlayerBenefits_VipMode") @db.VarChar(10)
+  VipDays     Int?
+  VipUntil    DateTime? @db.DateTime
+  BonusPoints Int       @default(0, map: "DF_NewPlayerBenefits_BonusPoints")
+  UpdatedAt   DateTime  @default(dbgenerated("getdate()"), map: "DF_NewPlayerBenefits_UpdatedAt") @db.DateTime
+  UpdatedBy   String?   @db.VarChar(10)
+}
+
+/// Promos programadas: welcome (cuentas y personajes nuevos) o activity
+/// (VIP por entrar al juego durante la promo). StartsAt inclusivo, EndsAt exclusivo.
+model Promotion {
+  Id          Int       @id(map: "PK_Promotion") @default(autoincrement())
+  /// welcome | activity
+  Type        String    @db.VarChar(10)
+  Name        String    @db.NVarChar(80)
+  StartsAt    DateTime  @db.DateTime
+  EndsAt      DateTime  @db.DateTime
+  VipEnabled  Boolean   @default(false, map: "DF_Promotion_VipEnabled")
+  VipMode     String    @default("days", map: "DF_Promotion_VipMode") @db.VarChar(10)
+  VipDays     Int?
+  VipUntil    DateTime? @db.DateTime
+  BonusPoints Int       @default(0, map: "DF_Promotion_BonusPoints")
+  Cancelled   Boolean   @default(false, map: "DF_Promotion_Cancelled")
+  CreatedAt   DateTime  @default(dbgenerated("getdate()"), map: "DF_Promotion_CreatedAt") @db.DateTime
+  CreatedBy   String    @db.VarChar(10)
+  UpdatedAt   DateTime  @default(dbgenerated("getdate()"), map: "DF_Promotion_UpdatedAt") @db.DateTime
+  UpdatedBy   String?   @db.VarChar(10)
+
+  @@index([Type, Cancelled, StartsAt, EndsAt], map: "IX_Promotion_Type_Dates")
+}
+
+/// Beneficios otorgados. Lo escriben la API (welcome) y los triggers
+/// TR_Character_WelcomeBonus (character) y TR_MembStat_ActivityPromo (activity).
+/// Índice único filtrado UX_PlayerBenefitLog_Activity (solo en SQL).
+model PlayerBenefitLog {
+  Id               Int       @id(map: "PK_PlayerBenefitLog") @default(autoincrement())
+  /// welcome | character | activity
+  Kind             String    @db.VarChar(10)
+  AccountId        String    @db.VarChar(10)
+  CharacterName    String?   @db.VarChar(10)
+  PromotionId      Int?
+  VipDays          Int?
+  VipExpiresBefore DateTime? @db.DateTime
+  VipExpiresAfter  DateTime? @db.DateTime
+  BonusPoints      Int?
+  CreatedAt        DateTime  @default(dbgenerated("getdate()"), map: "DF_PlayerBenefitLog_CreatedAt") @db.DateTime
+
+  @@index([AccountId, CreatedAt], map: "IX_PlayerBenefitLog_Account")
+}

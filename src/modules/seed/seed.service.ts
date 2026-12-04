@@ -124,6 +124,10 @@ export class SeedService {
      */
 
     await this.prisma.$transaction(async (tx) => {
+      // Los triggers de beneficios (puntos/VIP de promos) no aplican al seed
+      await tx.$executeRawUnsafe(
+        "EXEC sp_set_session_context @key = N'skip_player_benefits', @value = 1",
+      );
       await tx.character.deleteMany();
       await tx.accountCharacter.deleteMany();
       await tx.mEMB_INFO.deleteMany();
