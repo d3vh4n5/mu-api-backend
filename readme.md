@@ -53,7 +53,7 @@ En la consola de docker:
 
 ## Versión web del juego
 
-La página del juego vive en el front (`https://mucampana.com/jugar`, solo admins por ahora). La API le da
+La página del juego vive en el front (`https://mucampana.com/play`, solo admins por ahora). La API le da
 los archivos y el puente (módulo `src/modules/game`):
 
 | Ruta | Qué es |
@@ -73,7 +73,7 @@ Variables (todas opcionales):
 | `GAME_IDLE_SECONDS` | 300 | Corte por falta de tráfico |
 | `GAME_ALLOWED_ORIGINS` | (vacío) | Orígenes que pueden abrir el puente y leer `/game/data` (CORS). Producción: `https://mucampana.com,https://www.mucampana.com`; local: `http://localhost:4321` |
 | `GAME_SERVE_PAGE` | `false` | `true` sirve el build en `/jugar` (solo local) |
-| `GAME_PAGE_URL` | (vacío) | Adónde redirige `/jugar` si no se sirve (ej. `https://mucampana.com/jugar`) |
+| `GAME_PAGE_URL` | (vacío) | Adónde redirige `/jugar` si no se sirve (ej. `https://mucampana.com/play`) |
 | `GAME_CLIENT_DATA_DIR` | `PUBLIC_DIR/downloads/Mu99bClassic/Client/Data` | Data del cliente |
 | `GAME_SERVER_DATA_DIR` | `../mu-server-config/Data` | Data de la config del server |
 

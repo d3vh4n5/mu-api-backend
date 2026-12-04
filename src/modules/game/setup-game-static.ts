@@ -11,7 +11,7 @@ import helmet from 'helmet';
 import { getPublicDir } from '../../downloads/setup-downloads';
 
 /**
- * Versión web del juego. La página vive en el front (mucampana.com/jugar); la API sirve los archivos
+ * Versión web del juego. La página vive en el front (mucampana.com/play); la API sirve los archivos
  * y el puente /game/ws:
  *  - /jugar/              → el build web del cliente 3D (PUBLIC_DIR/jugar), solo con GAME_SERVE_PAGE=true
  *                           (desarrollo local); si no, redirige a GAME_PAGE_URL o da 404

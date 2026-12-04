@@ -40,12 +40,12 @@ describe('gameStaticOptionsFromEnv', () => {
     expect(
       gameStaticOptionsFromEnv({
         GAME_SERVE_PAGE: 'true',
-        GAME_PAGE_URL: 'https://mucampana.com/jugar',
+        GAME_PAGE_URL: 'https://mucampana.com/play',
         GAME_ALLOWED_ORIGINS: 'https://mucampana.com, http://localhost:4321',
       }),
     ).toEqual({
       servePage: true,
-      pageUrl: 'https://mucampana.com/jugar',
+      pageUrl: 'https://mucampana.com/play',
       allowedOrigins: ['https://mucampana.com', 'http://localhost:4321'],
     });
   });
@@ -89,10 +89,10 @@ describe('setupGameStatic sin la página', () => {
   }
 
   it('redirige /jugar a la página del front', async () => {
-    const app = await appWith('https://mucampana.com/jugar');
+    const app = await appWith('https://mucampana.com/play');
     const res = await request(app.getHttpServer()).get('/jugar/');
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('https://mucampana.com/jugar');
+    expect(res.headers.location).toBe('https://mucampana.com/play');
     await app.close();
   });
 
