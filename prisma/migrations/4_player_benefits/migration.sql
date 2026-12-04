@@ -78,7 +78,8 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT OFF;
     -- El seed de desarrollo marca la sesión para no recibir beneficios
-    IF CAST(SESSION_CONTEXT(N''skip_player_benefits'') AS INT) = 1 RETURN;
+    -- (con CONTEXT_INFO: el SQL Server del VPS es anterior a 2016)
+    IF SUBSTRING(CONTEXT_INFO(), 1, 20) = CAST(''skip_player_benefits'' AS VARBINARY(20)) RETURN;
 
     BEGIN TRY
         DECLARE @now DATETIME = GETDATE();
@@ -119,7 +120,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT OFF;
-    IF CAST(SESSION_CONTEXT(N''skip_player_benefits'') AS INT) = 1 RETURN;
+    IF SUBSTRING(CONTEXT_INFO(), 1, 20) = CAST(''skip_player_benefits'' AS VARBINARY(20)) RETURN;
 
     -- = VIP_LEVEL en api/src/modules/vip/vip-plans.ts (si cambia allá, cambiar acá)
     DECLARE @VIP_LEVEL INT = 2;
