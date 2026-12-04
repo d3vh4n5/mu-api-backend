@@ -33,11 +33,11 @@ SELECT 'caso 3' caso, Name, LevelUpPoint FROM dbo.Character WHERE Name IN ('zzpj
 -- ESPERADO: zzpj3 = 50, zzpj4 = 55
 
 -- 4) Seed: con la marca de sesión no se suma nada
-EXEC sp_set_session_context @key = N'skip_player_benefits', @value = 1;
+DECLARE @c VARBINARY(128) = CAST('skip_player_benefits' AS VARBINARY(128)); SET CONTEXT_INFO @c;
 INSERT INTO dbo.Character (AccountID, Name, LevelUpPoint) VALUES ('zznueva', 'zzpj5', 0);
 SELECT 'caso 4' caso, LevelUpPoint FROM dbo.Character WHERE Name = 'zzpj5';
 -- ESPERADO: 0
-EXEC sp_set_session_context @key = N'skip_player_benefits', @value = NULL;
+SET CONTEXT_INFO 0x;
 
 -- 5) Promo de actividad: 3 días de VIP al conectarse
 INSERT INTO dbo.Promotion (Type, Name, StartsAt, EndsAt, VipEnabled, VipMode, VipDays, CreatedBy)
