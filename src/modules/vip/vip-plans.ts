@@ -11,7 +11,11 @@ import { AccountLevel, rulesFor } from '../account/game-rules';
 
 export const VIP_CURRENCY = 'ARS';
 
-/** Nivel de cuenta que se acredita al comprar el VIP. */
+/**
+ * Nivel de cuenta que se acredita al comprar el VIP (y en promos).
+ * Si lo cambiás, actualizá @VIP_LEVEL en el trigger TR_MembStat_ActivityPromo
+ * (migración prisma/migrations/4_player_benefits) con una migración nueva.
+ */
 export const VIP_LEVEL = 2;
 
 export interface VipPriceOption {

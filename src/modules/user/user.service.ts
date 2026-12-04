@@ -8,12 +8,14 @@ import { CreateUserDto } from './dto/create-user.dto';
 //import { UpdateUserDto } from './dto/update-user.dto';
 import { UserRepository } from './user.repository';
 import { EmailService } from 'src/common/email/email.service';
+import { BenefitsService } from '../benefits/benefits.service';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly emailService: EmailService,
+    private readonly benefitsService: BenefitsService,
   ) {}
 
   randomNumber() {
@@ -36,10 +38,16 @@ export class UserService {
 
     const randomNumber = this.randomNumber();
 
-    const result = await this.userRepository.create({
-      ...createUserDto,
-      password: randomNumber.toString(),
-    });
+    // VIP de bienvenida (config fija o promo vigente, en hora del servidor SQL)
+    const welcome = await this.benefitsService.welcomeForRegistration();
+
+    const result = await this.userRepository.create(
+      {
+        ...createUserDto,
+        password: randomNumber.toString(),
+      },
+      { accountLevel: welcome.accountLevel, expiresAt: welcome.expiresAt },
+    );
 
     if (!result) {
       throw new Error('Error al crear el usuario');
@@ -54,8 +62,6 @@ export class UserService {
       Logger.log(
         `Email sent to ${result.email}: ${JSON.stringify(emailResult)}`,
       );
-
-      return result;
     } catch (error) {
       // Rollback manual
       await this.userRepository.delete(result.id);
@@ -69,6 +75,24 @@ export class UserService {
         'No se pudo enviar el correo de bienvenida',
       );
     }
+
+    if (welcome.grant) {
+      try {
+        await this.benefitsService.logWelcome(
+          username,
+          welcome.grant,
+          welcome.expiresAt,
+        );
+      } catch (error) {
+        // El VIP ya quedó en la cuenta: solo falta el registro para el panel
+        Logger.error(
+          `No se pudo registrar el VIP de bienvenida de ${username}`,
+          error,
+        );
+      }
+    }
+
+    return result;
   }
 
   findAll() {
