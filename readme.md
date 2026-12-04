@@ -53,11 +53,12 @@ En la consola de docker:
 
 ## Versión web del juego
 
-La API sirve el cliente 3D para jugar desde el navegador (módulo `src/modules/game`):
+La página del juego vive en el front (`https://mucampana.com/jugar`, solo admins por ahora). La API le da
+los archivos y el puente (módulo `src/modules/game`):
 
 | Ruta | Qué es |
 |---|---|
-| `/jugar/` | El juego (build de `client-3d` con `npm run build:web`, en `PUBLIC_DIR/jugar`) |
+| `/jugar/` | Solo con `GAME_SERVE_PAGE=true` (desarrollo local): build de `client-3d` con `npm run build:web`, en `PUBLIC_DIR/jugar`. Si no, redirige a `GAME_PAGE_URL` (o 404) |
 | `/game/ws?port=N` | Puente WebSocket ↔ TCP al ConnectServer/GameServer (solo puertos permitidos) |
 | `/game/data/client/*` | Data del cliente MU (pública, solo lectura) |
 | `/game/data/server/*` | Solo `Terrain/*.att`, `Item/Item.txt` y `Monster/MonsterList.txt` de la config del server |
@@ -70,7 +71,9 @@ Variables (todas opcionales):
 | `GAME_BRIDGE_PORTS` | `MU_PORT_CONNECT`,55900,55901 | Puertos permitidos |
 | `GAME_MAX_PER_IP` | 4 | Conexiones simultáneas por IP real |
 | `GAME_IDLE_SECONDS` | 300 | Corte por falta de tráfico |
-| `GAME_ALLOWED_ORIGINS` | (vacío) | Orígenes extra además del mismo host (ej. `http://localhost:1420`) |
+| `GAME_ALLOWED_ORIGINS` | (vacío) | Orígenes que pueden abrir el puente y leer `/game/data` (CORS). Producción: `https://mucampana.com,https://www.mucampana.com`; local: `http://localhost:4321` |
+| `GAME_SERVE_PAGE` | `false` | `true` sirve el build en `/jugar` (solo local) |
+| `GAME_PAGE_URL` | (vacío) | Adónde redirige `/jugar` si no se sirve (ej. `https://mucampana.com/jugar`) |
 | `GAME_CLIENT_DATA_DIR` | `PUBLIC_DIR/downloads/Mu99bClassic/Client/Data` | Data del cliente |
 | `GAME_SERVER_DATA_DIR` | `../mu-server-config/Data` | Data de la config del server |
 

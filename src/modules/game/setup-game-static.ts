@@ -11,11 +11,14 @@ import helmet from 'helmet';
 import { getPublicDir } from '../../downloads/setup-downloads';
 
 /**
- * Versión web del juego, servida por la misma API (mismo origen que el puente /game/ws):
- *  - /jugar/              → el build web del cliente 3D (PUBLIC_DIR/jugar)
+ * Versión web del juego. La página vive en el front (mucampana.com/jugar); la API sirve los archivos
+ * y el puente /game/ws:
+ *  - /jugar/              → el build web del cliente 3D (PUBLIC_DIR/jugar), solo con GAME_SERVE_PAGE=true
+ *                           (desarrollo local); si no, redirige a GAME_PAGE_URL o da 404
  *  - /game/data/client/*  → la Data del cliente MU (la que ya publica Client Tools para el Launcher)
  *  - /game/data/server/*  → solo terreno, Item.txt y MonsterList.txt de la config del server
- * Todo público y de solo lectura: el navegador no puede guardar la x-api-key de /downloads.
+ * Los datos son públicos y de solo lectura (el navegador no puede guardar la x-api-key de /downloads),
+ * con CORS para los orígenes de GAME_ALLOWED_ORIGINS.
  */
 export interface GameStaticDirs {
   page: string;
@@ -33,6 +36,31 @@ export function gameStaticDirsFromEnv(env: NodeJS.ProcessEnv): GameStaticDirs {
     serverData:
       env.GAME_SERVER_DATA_DIR ||
       join(process.cwd(), '..', 'mu-server-config', 'Data'),
+  };
+}
+
+export interface GameStaticOptions {
+  /** Servir el build en /jugar (solo para desarrollo local; en producción la página está en el front). */
+  servePage: boolean;
+  /** Adónde redirigir /jugar cuando no se sirve la página. */
+  pageUrl?: string;
+  /** Orígenes que pueden leer /game/data con fetch (CORS). */
+  allowedOrigins: string[];
+}
+
+const list = (v: string | undefined) =>
+  (v ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+export function gameStaticOptionsFromEnv(
+  env: NodeJS.ProcessEnv,
+): GameStaticOptions {
+  return {
+    servePage: env.GAME_SERVE_PAGE === 'true',
+    pageUrl: env.GAME_PAGE_URL || undefined,
+    allowedOrigins: list(env.GAME_ALLOWED_ORIGINS),
   };
 }
 
@@ -58,7 +86,7 @@ const PAGE_CSP = {
     imgSrc: ["'self'", 'blob:', 'data:'],
     connectSrc: ["'self'", 'ws:', 'wss:', 'blob:', 'data:'],
     workerSrc: ["'self'", 'blob:'],
-    // Mientras el VPS no tenga SSL, la página y sus archivos van por http.
+    // En local la página va por http.
     upgradeInsecureRequests: null,
   },
 };
@@ -68,9 +96,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function setupGameStatic(
   app: NestExpressApplication,
   dirs: GameStaticDirs,
+  opts: GameStaticOptions,
 ): void {
   const logger = new Logger('GameStatic');
   for (const [name, dir] of Object.entries(dirs) as [string, string][]) {
+    if (name === 'page' && !opts.servePage) continue;
     if (!existsSync(dir))
       logger.warn(`No existe ${dir} (${name}): la versión web no va a andar`);
   }
@@ -80,15 +110,35 @@ export function setupGameStatic(
     res.status(404).end();
   };
 
-  app.use(
-    '/jugar',
-    helmet({ contentSecurityPolicy: PAGE_CSP, strictTransportSecurity: false }),
-    express.static(dirs.page, { index: 'index.html', dotfiles: 'ignore' }),
-  );
+  const allowed = new Set(opts.allowedOrigins);
+  const cors = (req: Request, res: Response, next: NextFunction) => {
+    res.vary('Origin');
+    const origin = req.headers.origin;
+    if (origin && allowed.has(origin))
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    next();
+  };
+
+  if (opts.servePage) {
+    app.use(
+      '/jugar',
+      helmet({
+        contentSecurityPolicy: PAGE_CSP,
+        strictTransportSecurity: false,
+      }),
+      express.static(dirs.page, { index: 'index.html', dotfiles: 'ignore' }),
+    );
+  } else if (opts.pageUrl) {
+    const pageUrl = opts.pageUrl;
+    app.use('/jugar', (_req: Request, res: Response) =>
+      res.redirect(302, pageUrl),
+    );
+  }
 
   app.use(
     '/game/data/client',
     readOnly,
+    cors,
     express.static(dirs.clientData, {
       index: false,
       dotfiles: 'ignore',
@@ -100,6 +150,7 @@ export function setupGameStatic(
   app.use(
     '/game/data/server',
     readOnly,
+    cors,
     (req: Request, res: Response, next: NextFunction) => {
       let rel: string;
       try {
