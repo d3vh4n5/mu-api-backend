@@ -12,6 +12,7 @@ import {
 } from './modules/game/game-bridge';
 import {
   gameStaticDirsFromEnv,
+  gameStaticOptionsFromEnv,
   setupGameStatic,
 } from './modules/game/setup-game-static';
 
@@ -33,8 +34,13 @@ async function bootstrap() {
   }
 
   // Versión web del juego (/jugar y /game/data): va antes del helmet global porque
-  // la página necesita su propia CSP (WebGL, blob:, WebSocket).
-  setupGameStatic(app, gameStaticDirsFromEnv(process.env));
+  // la página necesita su propia CSP (WebGL, blob:, WebSocket) y la Data se lee
+  // desde el front (CORS; helmet pondría Cross-Origin-Resource-Policy: same-origin).
+  setupGameStatic(
+    app,
+    gameStaticDirsFromEnv(process.env),
+    gameStaticOptionsFromEnv(process.env),
+  );
 
   app.use(helmet());
 
