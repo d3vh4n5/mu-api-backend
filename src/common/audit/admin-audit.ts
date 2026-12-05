@@ -5,7 +5,13 @@ export type AdminActor = { username: string; ip?: string };
 
 export type AuditEntry = {
   action: string;
-  targetType: 'account' | 'character' | 'news' | 'benefits' | 'promotion';
+  targetType:
+    | 'account'
+    | 'character'
+    | 'news'
+    | 'benefits'
+    | 'promotion'
+    | 'payment';
   target: string;
   reason?: string;
   details?: Record<string, unknown>;

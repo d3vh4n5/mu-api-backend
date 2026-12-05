@@ -1,5 +1,10 @@
 import { LEVEL_RULES } from '../account/game-rules';
-import { VIP_LEVEL, buildVipCatalog, normalizeWhatsapp } from './vip-plans';
+import {
+  VIP_LEVEL,
+  buildVipCatalog,
+  findVipOption,
+  normalizeWhatsapp,
+} from './vip-plans';
 
 describe('vip-plans', () => {
   it('normaliza el número de WhatsApp a solo dígitos', () => {
@@ -15,6 +20,24 @@ describe('vip-plans', () => {
       whatsappUrl: 'https://wa.me/5491178252013',
     });
     expect(catalog.paymentMethods).toEqual(['mercadopago']);
+  });
+
+  it('checkout online solo si se indica', () => {
+    expect(buildVipCatalog('1').checkout).toBe(false);
+    expect(buildVipCatalog('1', true).checkout).toBe(true);
+  });
+
+  it('findVipOption devuelve el precio del catálogo o null', () => {
+    const [plan] = buildVipCatalog('1').plans;
+    const option = plan.options[0];
+    expect(findVipOption(VIP_LEVEL, option.days)).toEqual({
+      level: VIP_LEVEL,
+      name: plan.name,
+      days: option.days,
+      price: option.price,
+    });
+    expect(findVipOption(VIP_LEVEL, 999)).toBeNull();
+    expect(findVipOption(99, option.days)).toBeNull();
   });
 
   it('sin número configurado no expone contacto', () => {

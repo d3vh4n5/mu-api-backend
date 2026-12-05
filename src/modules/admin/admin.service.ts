@@ -19,6 +19,7 @@ import {
 } from '../../common/audit/admin-audit';
 
 import { BenefitsService } from '../benefits/benefits.service';
+import { serverNow } from '../benefits/server-clock';
 
 export type { AdminActor } from '../../common/audit/admin-audit';
 
@@ -325,10 +326,13 @@ export class AdminService {
       throw new BadRequestException('Para quitar el VIP no se usa "extender"');
     }
 
-    const now = Date.now();
+    // Hora del SQL Server: la misma con la que el juego vence el VIP
+    const serverDate = await serverNow(this.prisma);
+    const now = serverDate.getTime();
     const currentLevel = effectiveAccountLevel(
       account.AccountLevel,
       account.AccountExpireDate,
+      serverDate,
     );
     // Al extender, si el VIP sigue vigente se suma al vencimiento actual
     const base =
