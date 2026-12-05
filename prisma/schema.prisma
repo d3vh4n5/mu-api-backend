@@ -422,8 +422,21 @@ model Payment {
   PaidAt           DateTime? @db.DateTime
   CreatedAt        DateTime  @default(dbgenerated("getdate()"), map: "DF_Payment_CreatedAt") @db.DateTime
   UpdatedAt        DateTime  @default(dbgenerated("getdate()"), map: "DF_Payment_UpdatedAt") @db.DateTime
+  /// 'auto' o 'admin:<cuenta>'
+  DeliveredBy      String?   @db.VarChar(20)
+  RevokedBy        String?   @db.VarChar(20)
+  /// activated | revoked (último mail enviado por este pago)
+  MailKind         String?   @db.VarChar(12)
+  MailTo           String?   @db.VarChar(100)
+  MailMessageId    String?   @db.VarChar(120)
+  /// sending | delivered | soft_bounce | failed | error | no_email
+  MailStatus       String?   @db.VarChar(12)
+  MailDetail       String?   @db.VarChar(200)
+  MailSentAt       DateTime? @db.DateTime
+  MailCheckedAt    DateTime? @db.DateTime
 
   @@index([AccountId, CreatedAt], map: "IX_Payment_Account_Created")
+  @@index([MailStatus, MailSentAt], map: "IX_Payment_MailStatus")
   @@index([Status, CreatedAt], map: "IX_Payment_Status_Created")
 }
 
@@ -432,7 +445,7 @@ model PaymentEvent {
   Id           Int      @id(map: "PK_PaymentEvent") @default(autoincrement())
   PaymentId    Int?
   MpPaymentId  String?  @db.VarChar(30)
-  /// webhook | reconcile | checkout | admin
+  /// webhook | reconcile | checkout | admin | player | email
   Source       String   @db.VarChar(20)
   Topic        String?  @db.VarChar(40)
   Action       String?  @db.VarChar(60)

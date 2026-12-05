@@ -342,6 +342,7 @@ describe('PaymentsService: reclamos, contracargos y mails', () => {
     };
     const prisma = {
       $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
+      $executeRaw: jest.fn(() => Promise.resolve(1)),
       payment: {
         findUniqueOrThrow: jest.fn(() =>
           Promise.resolve({
@@ -380,5 +381,32 @@ describe('PaymentsService: reclamos, contracargos y mails', () => {
       { email: 'player@example.com', name: 'Player' },
       expect.objectContaining({ account: 'player', days: 7, operation: '555' }),
     );
+    // Acreditación automática y mail registrado como "enviado, sin confirmar"
+    expect(tx.$executeRaw.mock.calls[0]).toContain('auto');
+    const saved = prisma.$executeRaw.mock.calls as unknown[][];
+    expect(saved.some((c) => c.includes('sending'))).toBe(true);
+  });
+
+  it('una acreditación del admin queda como manual con su cuenta', async () => {
+    const tx = { $executeRaw: jest.fn(() => Promise.resolve(1)) };
+    const prisma = {
+      $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
+      paymentEvent: { create: jest.fn(() => Promise.resolve({})) },
+    };
+    const service = new PaymentsService(
+      prisma as never,
+      { enabled: true } as never,
+    );
+    const payment = row({ Status: 'approved', MpPaymentId: '555' });
+
+    await service.deliver(payment as never, 'admin', 'juan');
+
+    expect(tx.$executeRaw.mock.calls[0]).toContain('admin:juan');
+    expect(prisma.paymentEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        Source: 'admin',
+        Note: expect.stringContaining('manual, por juan'),
+      }),
+    });
   });
 });

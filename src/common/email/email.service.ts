@@ -36,8 +36,30 @@ export class EmailService {
       return response;
     } catch (error) {
       console.error('Error sending email:', error);
-      throw new Error('Failed to send email');
+      throw new Error(
+        `Failed to send email: ${(error as Error)?.message ?? 'unknown error'}`,
+      );
     }
+  }
+
+  /**
+   * Eventos de entrega de un mail transaccional según Brevo (requests,
+   * delivered, softBounces, hardBounces, blocked, invalid, opened, ...).
+   */
+  async getMessageEvents(
+    messageId: string,
+  ): Promise<{ event: string; reason?: string; date: string }[]> {
+    const report =
+      await this.brevoClient.transactionalEmails.getEmailEventReport({
+        messageId,
+        days: 30,
+        limit: 50,
+      });
+    return (report.events ?? []).map((e) => ({
+      event: String(e.event),
+      reason: e.reason,
+      date: e.date,
+    }));
   }
 
   private escapeHtml(value: string): string {

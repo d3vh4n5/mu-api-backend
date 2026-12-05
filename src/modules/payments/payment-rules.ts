@@ -107,3 +107,56 @@ export function amountMatches(
   if (typeof mp.transaction_amount !== 'number') return false;
   return Math.abs(mp.transaction_amount - expected) < 0.01;
 }
+
+/** Estado del mail al jugador. */
+export type MailStatus =
+  | 'sending'
+  | 'delivered'
+  | 'soft_bounce'
+  | 'failed'
+  | 'error'
+  | 'no_email';
+
+/** Estados que todavía pueden cambiar (se siguen consultando a Brevo). */
+export const MAIL_OPEN_STATUSES: MailStatus[] = ['sending', 'soft_bounce'];
+
+/**
+ * Resume los eventos de Brevo de un mail: entregado si hay cualquier señal de
+ * entrega; fallido ante rebote definitivo, bloqueo o dirección inválida;
+ * rebote temporal (Brevo reintenta) si solo hubo softBounces/deferred.
+ */
+export function mailStatusFromEvents(
+  events: { event: string; reason?: string }[],
+): { status: MailStatus; detail?: string } {
+  const has = (...names: string[]) =>
+    events.find((e) => names.includes(e.event));
+  const delivered = has(
+    'delivered',
+    'opened',
+    'uniqueOpened',
+    'clicks',
+    'loadedByProxy',
+    'spam',
+  );
+  if (delivered) {
+    return {
+      status: 'delivered',
+      detail: delivered.event === 'spam' ? 'Marcado como spam' : undefined,
+    };
+  }
+  const failed = has('hardBounces', 'blocked', 'invalid', 'error');
+  if (failed) {
+    return { status: 'failed', detail: failed.reason ?? failed.event };
+  }
+  const soft = has('softBounces', 'deferred');
+  if (soft) {
+    // Brevo lo cuenta como temporal, pero un dominio sin servidor de correo
+    // no se va a poder entregar nunca
+    const noDomain = /unable to find mx|no mx|domain not found|host not found/i;
+    return {
+      status: noDomain.test(soft.reason ?? '') ? 'failed' : 'soft_bounce',
+      detail: soft.reason ?? soft.event,
+    };
+  }
+  return { status: 'sending' };
+}

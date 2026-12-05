@@ -18,12 +18,17 @@ import { EmailService } from '../../common/email/email.service';
 import { VIP_CURRENCY, findVipOption } from '../vip/vip-plans';
 import { MercadoPagoClient, MpPayment } from './mercadopago.client';
 import {
+  MAIL_OPEN_STATUSES,
+  MailStatus,
   PaymentStatus,
   REVOKE_STATUSES,
+  mailStatusFromEvents,
   amountMatches,
   canTransition,
   mapMpStatus,
 } from './payment-rules';
+
+type MailKind = 'activated' | 'revoked';
 import type {
   AdminPaymentListQueryDto,
   PaymentListQueryDto,
@@ -53,10 +58,41 @@ function formatMoney(amount: number, currency: string): string {
   }).format(amount);
 }
 
+/** Valor de DeliveredBy/RevokedBy: 'auto' o 'admin:<cuenta>'. */
+function byLabel(admin?: string): string {
+  return admin ? `admin:${admin}`.slice(0, 20) : 'auto';
+}
+
+/** auto = webhook, conciliación o consulta del jugador; manual = un admin. */
+function byMode(value: string | null): 'auto' | 'manual' | null {
+  if (!value) return null;
+  return value.startsWith('admin') ? 'manual' : 'auto';
+}
+
+/** Cuenta del admin que lo hizo (null si fue automático o no se sabe). */
+function byAdmin(value: string | null): string | null {
+  return value?.startsWith('admin:') ? value.slice(6) : null;
+}
+
+const MAIL_STATUS_TEXT: Record<MailStatus, string> = {
+  sending: 'enviado, sin confirmar',
+  delivered: 'entregado',
+  soft_bounce: 'rebote temporal (Brevo reintenta)',
+  failed: 'no entregado',
+  error: 'error al enviar',
+  no_email: 'sin correo',
+};
+
 /** Comprador, sale del JWT. */
 export type Buyer = { username: string; name?: string; email?: string };
 
-type EventSource = 'webhook' | 'reconcile' | 'checkout' | 'admin' | 'player';
+type EventSource =
+  | 'webhook'
+  | 'reconcile'
+  | 'checkout'
+  | 'admin'
+  | 'player'
+  | 'email';
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -83,6 +119,10 @@ const CHARGEBACK_WINDOW_DAYS = 180;
 const WEEKLY_MS = 7 * DAILY_MS;
 /** status_detail propio para un pago con reclamo abierto en MP. */
 export const IN_MEDIATION = 'in_mediation';
+/** Primera consulta del estado de un mail en Brevo, después de enviarlo. */
+const MAIL_FIRST_CHECK_MS = 60_000;
+/** Un rebote temporal que sigue así pasado este tiempo se da por fallido. */
+const MAIL_GIVE_UP_DAYS = 3;
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
@@ -332,11 +372,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
    * se suma a su vencimiento, si no desde GETDATE(). Si la cuenta tiene un
    * nivel vigente más alto, lo conserva.
    */
-  async deliver(payment: Payment, source: EventSource): Promise<boolean> {
+  async deliver(
+    payment: Payment,
+    source: EventSource,
+    admin?: string,
+  ): Promise<boolean> {
+    const by = byLabel(admin);
     const delivered = await this.prisma.$transaction(async (tx) => {
       const marked = await tx.$executeRaw`
         UPDATE [dbo].[Payment]
-        SET [Delivered] = 1, [DeliveredAt] = GETDATE(), [UpdatedAt] = GETDATE()
+        SET [Delivered] = 1, [DeliveredAt] = GETDATE(), [UpdatedAt] = GETDATE(),
+            [DeliveredBy] = ${by}
         WHERE [Id] = ${payment.Id} AND [Delivered] = 0 AND [Revoked] = 0 AND [Status] = 'approved'`;
       if (!marked) return false;
 
@@ -368,13 +414,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (delivered) {
       await this.event(payment.Id, payment.MpPaymentId, source, {
         status: 'approved',
-        note: `VIP acreditado: ${payment.Days} días a ${payment.AccountId}`,
+        note: `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (${admin ? `manual, por ${admin}` : 'automático'})`,
       });
       this.logger.log(
         `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (pago ${payment.MpPaymentId})`,
       );
       // Solo la llamada que acreditó manda el mail (no se duplica)
-      void this.notifyDelivered(payment.Id);
+      void this.sendMail(payment.Id, 'activated');
     }
     return delivered;
   }
@@ -384,11 +430,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
    * vencimiento no queda antes de GETDATE(): si los días ya se consumieron,
    * el VIP simplemente queda vencido.
    */
-  async revoke(payment: Payment, source: EventSource): Promise<boolean> {
+  async revoke(
+    payment: Payment,
+    source: EventSource,
+    admin?: string,
+  ): Promise<boolean> {
+    const by = byLabel(admin);
     const revoked = await this.prisma.$transaction(async (tx) => {
       const marked = await tx.$executeRaw`
         UPDATE [dbo].[Payment]
-        SET [Revoked] = 1, [RevokedAt] = GETDATE(), [UpdatedAt] = GETDATE()
+        SET [Revoked] = 1, [RevokedAt] = GETDATE(), [UpdatedAt] = GETDATE(),
+            [RevokedBy] = ${by}
         WHERE [Id] = ${payment.Id} AND [Delivered] = 1 AND [Revoked] = 0`;
       if (!marked) return false;
 
@@ -405,12 +457,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (revoked) {
       await this.event(payment.Id, payment.MpPaymentId, source, {
         status: payment.Status,
-        note: `VIP revocado: se quitaron ${payment.Days} días a ${payment.AccountId}`,
+        note: `VIP revocado: se quitaron ${payment.Days} días a ${payment.AccountId} (${admin ? `manual, por ${admin}` : 'automático'})`,
       });
       this.logger.warn(
         `VIP revocado (${payment.Status}): ${payment.Days} días a ${payment.AccountId}`,
       );
-      void this.notifyRevoked(payment);
+      void this.sendMail(payment.Id, 'revoked');
     }
     return revoked;
   }
@@ -448,58 +500,172 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return { email, name: info?.memb_name?.trim() || account };
   }
 
-  /** Mail de "VIP activo". Nunca lanza: un error solo queda registrado. */
-  private async notifyDelivered(paymentId: number) {
+  /**
+   * Manda el mail de "VIP activo" o "VIP quitado" y deja registrado en el pago
+   * a quién, el id de Brevo y el estado. Nunca lanza: un error solo queda
+   * registrado. La entrega real se confirma después con checkMail().
+   */
+  private async sendMail(paymentId: number, kind: MailKind) {
     if (!this.emailsEnabled()) return;
+    const label = kind === 'activated' ? 'VIP activo' : 'VIP quitado';
+    let p: Payment | null = null;
+    let to: { email: string; name: string } | null = null;
     try {
-      const p = await this.prisma.payment.findUniqueOrThrow({
+      p = await this.prisma.payment.findUniqueOrThrow({
         where: { Id: paymentId },
       });
-      const to = await this.recipientFor(p.AccountId);
-      if (!to) return;
-      await this.email!.sendVipActivatedEmail(to, {
-        account: p.AccountId,
-        days: p.Days,
-        amount: formatMoney(Number(p.Amount), p.Currency),
-        operation: p.MpPaymentId ?? '-',
-        expiresAt: formatServerDate(p.VipExpiresAfter),
+      to = await this.recipientFor(p.AccountId);
+      if (!to) {
+        await this.saveMail(
+          paymentId,
+          kind,
+          null,
+          null,
+          'no_email',
+          'La cuenta no tiene un correo válido',
+        );
+        await this.event(paymentId, p.MpPaymentId, 'email', {
+          note: `Mail de ${label} no enviado: la cuenta no tiene un correo válido`,
+        });
+        return;
+      }
+      const sent =
+        kind === 'activated'
+          ? await this.email!.sendVipActivatedEmail(to, {
+              account: p.AccountId,
+              days: p.Days,
+              amount: formatMoney(Number(p.Amount), p.Currency),
+              operation: p.MpPaymentId ?? '-',
+              expiresAt: formatServerDate(p.VipExpiresAfter),
+            })
+          : await this.email!.sendVipRevokedEmail(to, {
+              account: p.AccountId,
+              days: p.Days,
+              operation: p.MpPaymentId ?? '-',
+              reason: p.RevokedBy?.startsWith('admin')
+                ? 'manual'
+                : p.Status === 'refunded' || p.Status === 'charged_back'
+                  ? p.Status
+                  : 'manual',
+            });
+      const messageId = sent?.messageId ?? null;
+      await this.saveMail(
+        paymentId,
+        kind,
+        to.email,
+        messageId,
+        'sending',
+        null,
+      );
+      await this.event(paymentId, p.MpPaymentId, 'email', {
+        note: `Mail de ${label} enviado a ${to.email} (Brevo lo aceptó; falta confirmar la entrega)`,
       });
-      await this.event(p.Id, p.MpPaymentId, 'admin', {
-        note: `Mail de VIP activo enviado a ${to.email}`,
-      });
+      if (messageId) {
+        setTimeout(
+          () => void this.checkMailById(paymentId),
+          MAIL_FIRST_CHECK_MS,
+        ).unref();
+      }
     } catch (err) {
-      this.logger.warn(`Mail de VIP activo: ${(err as Error).message}`);
-      await this.event(paymentId, null, 'admin', {
-        note: `No se pudo enviar el mail de VIP activo: ${(err as Error).message}`,
+      const message = (err as Error).message;
+      this.logger.warn(`Mail de ${label}: ${message}`);
+      await this.saveMail(
+        paymentId,
+        kind,
+        to?.email ?? null,
+        null,
+        'error',
+        message,
+      );
+      await this.event(paymentId, p?.MpPaymentId ?? null, 'email', {
+        note: `No se pudo enviar el mail de ${label}: ${message}`,
       });
     }
   }
 
-  /** Mail de "se quitó el VIP". Nunca lanza. */
-  private async notifyRevoked(payment: Payment) {
-    if (!this.emailsEnabled()) return;
-    try {
-      const to = await this.recipientFor(payment.AccountId);
-      if (!to) return;
-      const reason =
-        payment.Status === 'refunded' || payment.Status === 'charged_back'
-          ? payment.Status
-          : 'manual';
-      await this.email!.sendVipRevokedEmail(to, {
-        account: payment.AccountId,
-        days: payment.Days,
-        operation: payment.MpPaymentId ?? '-',
-        reason,
-      });
-      await this.event(payment.Id, payment.MpPaymentId, 'admin', {
-        note: `Mail de VIP quitado enviado a ${to.email}`,
-      });
-    } catch (err) {
-      this.logger.warn(`Mail de VIP quitado: ${(err as Error).message}`);
-      await this.event(payment.Id, null, 'admin', {
-        note: `No se pudo enviar el mail de VIP quitado: ${(err as Error).message}`,
-      });
+  private saveMail(
+    paymentId: number,
+    kind: MailKind,
+    to: string | null,
+    messageId: string | null,
+    status: MailStatus,
+    detail: string | null,
+  ) {
+    return this.prisma.$executeRaw`
+      UPDATE [dbo].[Payment] SET
+        [MailKind] = ${kind}, [MailTo] = ${to?.slice(0, 100) ?? null},
+        [MailMessageId] = ${messageId?.slice(0, 120) ?? null},
+        [MailStatus] = ${status}, [MailDetail] = ${detail?.slice(0, 200) ?? null},
+        [MailSentAt] = GETDATE(), [MailCheckedAt] = NULL
+      WHERE [Id] = ${paymentId}`.catch((err: Error) =>
+      this.logger.error(
+        `No se pudo guardar el estado del mail: ${err.message}`,
+      ),
+    );
+  }
+
+  private async checkMailById(paymentId: number) {
+    const p = await this.prisma.payment.findUnique({
+      where: { Id: paymentId },
+    });
+    if (p) await this.checkMail(p);
+  }
+
+  /**
+   * Consulta a Brevo si el mail del pago se entregó. Solo para mails todavía
+   * abiertos (enviando o con rebote temporal). Nunca lanza.
+   */
+  private async checkMail(p: Payment): Promise<Payment> {
+    if (
+      !this.email ||
+      !p.MailMessageId ||
+      !MAIL_OPEN_STATUSES.includes(p.MailStatus as MailStatus)
+    ) {
+      return p;
     }
+    try {
+      const events = await this.email.getMessageEvents(p.MailMessageId);
+      let { status, detail } = mailStatusFromEvents(events);
+      const sentAt = p.MailSentAt?.getTime() ?? 0;
+      const now = (await serverNow(this.prisma)).getTime();
+      if (
+        status === 'soft_bounce' &&
+        now - sentAt > MAIL_GIVE_UP_DAYS * DAILY_MS
+      ) {
+        status = 'failed';
+        detail =
+          `Rebotó durante ${MAIL_GIVE_UP_DAYS} días: ${detail ?? ''}`.trim();
+      }
+      const changed =
+        status !== p.MailStatus || (detail ?? null) !== (p.MailDetail ?? null);
+      await this.prisma.$executeRaw`
+        UPDATE [dbo].[Payment] SET
+          [MailStatus] = ${status}, [MailDetail] = ${detail?.slice(0, 200) ?? null},
+          [MailCheckedAt] = GETDATE()
+        WHERE [Id] = ${p.Id} AND [MailMessageId] = ${p.MailMessageId}`;
+      if (changed) {
+        await this.event(p.Id, p.MpPaymentId, 'email', {
+          note: `Mail a ${p.MailTo ?? '-'}: ${MAIL_STATUS_TEXT[status]}${detail ? ` (${detail})` : ''}`,
+        });
+      }
+      return { ...p, MailStatus: status, MailDetail: detail ?? null };
+    } catch (err) {
+      this.logger.warn(
+        `Estado del mail del pago ${p.Id}: ${(err as Error).message}`,
+      );
+      return p;
+    }
+  }
+
+  /** Mails que todavía no tienen resultado (para la conciliación). */
+  private async checkOpenMails() {
+    if (!this.email) return;
+    const open = await this.prisma.$queryRaw<Payment[]>`
+      SELECT TOP 50 * FROM [dbo].[Payment]
+      WHERE [MailStatus] IN ('sending', 'soft_bounce')
+        AND [MailSentAt] > DATEADD(DAY, ${-(MAIL_GIVE_UP_DAYS + 1)}, GETDATE())
+      ORDER BY [MailSentAt] DESC`;
+    for (const p of open) await this.checkMail(p);
   }
 
   // ---------------------------------------------------------- conciliación
@@ -554,6 +720,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         UPDATE [dbo].[Payment]
         SET [Status] = 'expired', [UpdatedAt] = GETDATE()
         WHERE [Status] = 'created' AND [CreatedAt] < DATEADD(HOUR, -24, GETDATE())`;
+      await this.checkOpenMails();
     } catch (err) {
       this.logger.error(`Conciliación: ${(err as Error).message}`);
     } finally {
@@ -671,6 +838,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       undelivered,
       stalePending,
       inMediation,
+      mailFailed,
     ] = await Promise.all([
       this.prisma.payment.findMany({
         where,
@@ -702,6 +870,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       this.prisma.payment.count({
         where: { Status: 'approved', StatusDetail: IN_MEDIATION },
       }),
+      this.prisma.payment.count({
+        where: {
+          MailStatus: { in: ['failed', 'error', 'no_email'] },
+          MailSentAt: { gte: monthStart },
+        },
+      }),
     ]);
 
     return {
@@ -723,12 +897,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         stalePending,
         stalePendingDays: STALE_PENDING_DAYS,
         inMediation,
+        mailFailed,
       },
     };
   }
 
   async detailForAdmin(publicId: string) {
-    const payment = await this.findByPublicId(publicId);
+    const payment = await this.checkMail(await this.findByPublicId(publicId));
     const [events, account] = await Promise.all([
       this.prisma.paymentEvent.findMany({
         where: {
@@ -794,7 +969,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (payment.Delivered) {
       throw new BadRequestException('El pago ya fue acreditado');
     }
-    await this.deliver(payment, 'admin');
+    await this.deliver(payment, 'admin', actor.username);
     await this.audit(actor, 'payment.deliver', payment, reason);
     return {
       message: `VIP de ${payment.Days} días acreditado a ${payment.AccountId}`,
@@ -808,10 +983,40 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         'El pago no tiene un VIP acreditado para quitar',
       );
     }
-    await this.revoke(payment, 'admin');
+    await this.revoke(payment, 'admin', actor.username);
     await this.audit(actor, 'payment.revoke', payment, reason);
     return {
       message: `Se quitaron ${payment.Days} días de VIP a ${payment.AccountId}`,
+    };
+  }
+
+  /** Reenvía el último mail del pago (por ejemplo, después de corregir el correo). */
+  async adminResendMail(actor: AdminActor, publicId: string) {
+    const payment = await this.findByPublicId(publicId);
+    if (!this.emailsEnabled()) {
+      throw new ServiceUnavailableException(
+        'El envío de mails está desactivado',
+      );
+    }
+    const kind: MailKind | null = payment.Revoked
+      ? 'revoked'
+      : payment.Delivered
+        ? 'activated'
+        : null;
+    if (!kind) {
+      throw new BadRequestException(
+        'El pago no tiene un VIP acreditado ni quitado',
+      );
+    }
+    await this.sendMail(payment.Id, kind);
+    await this.audit(actor, 'payment.resend_mail', payment);
+    const updated = await this.findByPublicId(publicId);
+    return {
+      message:
+        updated.MailStatus === 'sending'
+          ? `Mail reenviado a ${updated.MailTo}. En un minuto se confirma si llegó.`
+          : `No se pudo enviar: ${updated.MailDetail ?? updated.MailStatus}`,
+      payment: this.toAdmin(updated),
     };
   }
 
@@ -840,7 +1045,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       paymentMethod: p.PaymentMethod,
       mpPaymentId: p.MpPaymentId,
       delivered: p.Delivered,
+      deliveredMode: byMode(p.DeliveredBy),
       revoked: p.Revoked,
+      revokedMode: byMode(p.RevokedBy),
       vipExpiresAfter: p.VipExpiresAfter,
       createdAt: p.CreatedAt,
       paidAt: p.PaidAt,
@@ -859,6 +1066,18 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       vipExpiresBefore: p.VipExpiresBefore,
       revokedAt: p.RevokedAt,
       updatedAt: p.UpdatedAt,
+      deliveredBy: byAdmin(p.DeliveredBy),
+      revokedBy: byAdmin(p.RevokedBy),
+      mail: p.MailStatus
+        ? {
+            kind: p.MailKind,
+            to: p.MailTo,
+            status: p.MailStatus,
+            detail: p.MailDetail,
+            sentAt: p.MailSentAt,
+            checkedAt: p.MailCheckedAt,
+          }
+        : null,
     };
   }
 

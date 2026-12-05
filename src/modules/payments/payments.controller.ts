@@ -191,6 +191,12 @@ export class AdminPaymentsController {
     return this.payments.adminRevoke(this.actor(req), id, dto.reason);
   }
 
+  @Post(':id/resend-mail')
+  @HttpCode(200)
+  resendMail(@Req() req: AuthRequest, @Param('id') id: string) {
+    return this.payments.adminResendMail(this.actor(req), id);
+  }
+
   private actor(req: AuthRequest): AdminActor {
     // La web (proxy de Astro, autenticado con API key) informa la IP real
     const ip = req.headers['x-client-ip'];

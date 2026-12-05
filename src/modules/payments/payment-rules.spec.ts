@@ -1,6 +1,7 @@
 import {
   amountMatches,
   canTransition,
+  mailStatusFromEvents,
   mapMpStatus,
   verifyMpSignature,
 } from './payment-rules';
@@ -108,5 +109,56 @@ describe('amountMatches', () => {
       }),
     ).toBe(false);
     expect(amountMatches(2500, 'ARS', { currency_id: 'ARS' })).toBe(false);
+  });
+});
+
+describe('mailStatusFromEvents', () => {
+  it('sin resultado todavía: enviando', () => {
+    expect(mailStatusFromEvents([{ event: 'requests' }])).toEqual({
+      status: 'sending',
+    });
+  });
+
+  it('entregado (o abierto) gana sobre todo', () => {
+    expect(
+      mailStatusFromEvents([
+        { event: 'softBounces', reason: 'x' },
+        { event: 'delivered' },
+        { event: 'requests' },
+      ]).status,
+    ).toBe('delivered');
+    expect(mailStatusFromEvents([{ event: 'opened' }]).status).toBe(
+      'delivered',
+    );
+  });
+
+  it('rebote definitivo, bloqueo o inválido: fallido con el motivo', () => {
+    expect(
+      mailStatusFromEvents([
+        { event: 'hardBounces', reason: 'mailbox does not exist' },
+        { event: 'requests' },
+      ]),
+    ).toEqual({ status: 'failed', detail: 'mailbox does not exist' });
+    expect(mailStatusFromEvents([{ event: 'invalid' }]).status).toBe('failed');
+  });
+
+  it('solo rebote temporal: soft_bounce con el motivo', () => {
+    expect(
+      mailStatusFromEvents([
+        { event: 'softBounces', reason: 'Mailbox full' },
+        { event: 'requests' },
+      ]),
+    ).toEqual({ status: 'soft_bounce', detail: 'Mailbox full' });
+  });
+
+  it('un dominio sin MX es fallido aunque Brevo lo marque temporal', () => {
+    expect(
+      mailStatusFromEvents([
+        { event: 'softBounces', reason: 'Unable to find MX of domain b.com' },
+      ]),
+    ).toEqual({
+      status: 'failed',
+      detail: 'Unable to find MX of domain b.com',
+    });
   });
 });
