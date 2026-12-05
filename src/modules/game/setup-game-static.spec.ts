@@ -15,7 +15,9 @@ import {
 class EmptyModule {}
 
 describe('serverDataAllowed', () => {
-  it('solo terreno, Item.txt y MonsterList.txt', () => {
+  it('solo terreno, Item.txt, ItemValue.txt y MonsterList.txt', () => {
+    expect(serverDataAllowed('Item/ItemValue.txt')).toBe(true);
+    expect(serverDataAllowed('Item/ItemDrop.txt')).toBe(false);
     expect(serverDataAllowed('Terrain/Terrain1.att')).toBe(true);
     expect(serverDataAllowed('terrain/TERRAIN1.ATT')).toBe(true);
     expect(serverDataAllowed('Item/Item.txt')).toBe(true);

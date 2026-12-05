@@ -66,7 +66,7 @@ export function gameStaticOptionsFromEnv(
 
 const SERVER_FILES = [
   /^terrain\/[a-z0-9_]+\.att$/,
-  /^item\/item\.txt$/,
+  /^item\/item(value)?\.txt$/,
   /^monster\/monsterlist\.txt$/,
 ];
 
