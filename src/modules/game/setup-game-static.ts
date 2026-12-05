@@ -86,6 +86,8 @@ const PAGE_CSP = {
     imgSrc: ["'self'", 'blob:', 'data:'],
     connectSrc: ["'self'", 'ws:', 'wss:', 'blob:', 'data:'],
     workerSrc: ["'self'", 'blob:'],
+    // Música del cliente (mp3 leído y reproducido desde blob:).
+    mediaSrc: ["'self'", 'blob:'],
     // En local la página va por http.
     upgradeInsecureRequests: null,
   },
