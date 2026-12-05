@@ -392,3 +392,55 @@ model PlayerBenefitLog {
 
   @@index([AccountId, CreatedAt], map: "IX_PlayerBenefitLog_Account")
 }
+
+/// Órdenes de compra con Mercado Pago (migración 5_payments).
+/// PublicId viaja a MP como external_reference.
+model Payment {
+  Id               Int       @id(map: "PK_Payment") @default(autoincrement())
+  PublicId         String    @unique(map: "UQ_Payment_PublicId") @default(dbgenerated("newid()"), map: "DF_Payment_PublicId") @db.UniqueIdentifier
+  AccountId        String    @db.VarChar(10)
+  /// vip
+  Product          String    @db.VarChar(30)
+  PlanLevel        Int
+  Days             Int
+  Amount           Decimal   @db.Decimal(12, 2)
+  Currency         String    @db.Char(3)
+  /// created | pending | approved | rejected | cancelled | refunded | charged_back | expired
+  Status           String    @default("created", map: "DF_Payment_Status") @db.VarChar(20)
+  StatusDetail     String?   @db.VarChar(60)
+  MpPreferenceId   String?   @db.VarChar(64)
+  MpPaymentId      String?   @db.VarChar(30)
+  PaymentMethod    String?   @db.VarChar(30)
+  PayerEmail       String?   @db.VarChar(100)
+  Delivered        Boolean   @default(false, map: "DF_Payment_Delivered")
+  DeliveredAt      DateTime? @db.DateTime
+  VipLevelBefore   Int?
+  VipExpiresBefore DateTime? @db.DateTime
+  VipExpiresAfter  DateTime? @db.DateTime
+  Revoked          Boolean   @default(false, map: "DF_Payment_Revoked")
+  RevokedAt        DateTime? @db.DateTime
+  PaidAt           DateTime? @db.DateTime
+  CreatedAt        DateTime  @default(dbgenerated("getdate()"), map: "DF_Payment_CreatedAt") @db.DateTime
+  UpdatedAt        DateTime  @default(dbgenerated("getdate()"), map: "DF_Payment_UpdatedAt") @db.DateTime
+
+  @@index([AccountId, CreatedAt], map: "IX_Payment_Account_Created")
+  @@index([Status, CreatedAt], map: "IX_Payment_Status_Created")
+}
+
+/// Notificaciones de MP y cambios de estado de un Payment.
+model PaymentEvent {
+  Id           Int      @id(map: "PK_PaymentEvent") @default(autoincrement())
+  PaymentId    Int?
+  MpPaymentId  String?  @db.VarChar(30)
+  /// webhook | reconcile | checkout | admin
+  Source       String   @db.VarChar(20)
+  Topic        String?  @db.VarChar(40)
+  Action       String?  @db.VarChar(60)
+  Status       String?  @db.VarChar(20)
+  StatusDetail String?  @db.VarChar(60)
+  Note         String?  @db.VarChar(400)
+  CreatedAt    DateTime @default(dbgenerated("getdate()"), map: "DF_PaymentEvent_CreatedAt") @db.DateTime
+
+  @@index([PaymentId, CreatedAt], map: "IX_PaymentEvent_Payment")
+  @@index([MpPaymentId], map: "IX_PaymentEvent_MpPayment")
+}

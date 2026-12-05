@@ -10,6 +10,9 @@ export class VipController {
   @Get('plans')
   @Header('Cache-Control', 'public, max-age=60')
   getPlans() {
-    return buildVipCatalog(process.env.VIP_WHATSAPP_NUMBER);
+    return buildVipCatalog(
+      process.env.VIP_WHATSAPP_NUMBER,
+      process.env.MP_ENABLED === 'true' && !!process.env.MP_ACCESS_TOKEN,
+    );
   }
 }

@@ -56,11 +56,30 @@ export function normalizeWhatsapp(raw: string | undefined | null): string {
   return (raw ?? '').replace(/\D/g, '');
 }
 
-export function buildVipCatalog(whatsappRaw: string | undefined | null) {
+/**
+ * Busca una opción a la venta. El precio de una compra sale siempre de acá,
+ * nunca de lo que mande el front. null si el plan o la duración no existen.
+ */
+export function findVipOption(level: number, days: number) {
+  const plan = PLANS.find((p) => p.level === level);
+  const option = plan?.options.find((o) => o.days === days);
+  if (!plan || !option) return null;
+  return { level: plan.level, name: plan.name, ...option };
+}
+
+/**
+ * @param checkout true si se puede pagar online con Mercado Pago (Checkout
+ * Pro). Con false la web vuelve al cobro por WhatsApp.
+ */
+export function buildVipCatalog(
+  whatsappRaw: string | undefined | null,
+  checkout = false,
+) {
   const whatsapp = normalizeWhatsapp(whatsappRaw);
   return {
     currency: VIP_CURRENCY,
     paymentMethods: ['mercadopago'],
+    checkout,
     contact: whatsapp
       ? { whatsapp, whatsappUrl: `https://wa.me/${whatsapp}` }
       : null,

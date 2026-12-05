@@ -20,6 +20,7 @@ function createPrismaMock(
   characters: { Name: string; AccountID: string; CtlCode: number }[] = [],
 ) {
   return {
+    $queryRaw: jest.fn(() => Promise.resolve([{ now: new Date() }])),
     mEMB_INFO: {
       findFirst: jest.fn(({ where }: { where: { memb___id: string } }) =>
         Promise.resolve(
