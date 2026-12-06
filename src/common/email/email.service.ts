@@ -195,8 +195,19 @@ export class EmailService {
       account: string;
       operation: string;
       message: string;
+      /** Revisión automática (solo informativa) */
+      review: { rows: [string, string][]; alerts: string[] };
     },
   ): Promise<SendTransacEmailResponse> {
+    const { alerts } = data.review;
+    const verdict = alerts.length
+      ? alerts
+          .map(
+            (alert) =>
+              `<p style="margin:0 0 6px;font-size:14px;line-height:22px;color:#e08a8a;">⚠ ${this.escapeHtml(alert)}</p>`,
+          )
+          .join('')
+      : '<p style="margin:0;font-size:14px;line-height:22px;color:#8ad19a;">✓ En regla: pago encontrado, en término y sin pedidos previos.</p>';
     const body = `
       ${this.detailBox([
         ['Código', data.code],
@@ -205,13 +216,17 @@ export class EmailService {
         ['N.º de operación', data.operation || '-'],
       ])}
       <tr>
+        <td style="padding:8px 32px 0;">${verdict}</td>
+      </tr>
+      ${this.detailBox(data.review.rows)}
+      <tr>
         <td style="padding:8px 32px 36px;">
           <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;white-space:pre-wrap;">${this.escapeHtml(data.message || '(sin comentario)')}</p>
         </td>
       </tr>`;
     return this.sendEmail(
       [staff],
-      `[Arrepentimiento] ${data.code} - ${data.account || data.email}`,
+      `[Arrepentimiento${alerts.length ? ' ⚠' : ''}] ${data.code} - ${data.account || data.email}`,
       this.layout('Arrepentimiento', 'Nuevo pedido de arrepentimiento', body),
     );
   }

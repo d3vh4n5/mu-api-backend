@@ -493,14 +493,26 @@ model MarketingConsentLog {
 
 /// Pedidos del botón de arrepentimiento (Res. 424/2020).
 model WithdrawalRequest {
-  Id        Int      @id(map: "PK_WithdrawalRequest") @default(autoincrement())
-  Code      String   @unique(map: "UQ_WithdrawalRequest_Code") @db.VarChar(16)
-  Email     String   @db.VarChar(100)
-  AccountId String?  @db.VarChar(10)
-  Operation String?  @db.VarChar(30)
-  Message   String?  @db.VarChar(1000)
-  Ip        String?  @db.VarChar(45)
+  Id                Int      @id(map: "PK_WithdrawalRequest") @default(autoincrement())
+  Code              String   @unique(map: "UQ_WithdrawalRequest_Code") @db.VarChar(16)
+  Email             String   @db.VarChar(100)
+  AccountId         String?  @db.VarChar(10)
+  Operation         String?  @db.VarChar(30)
+  Message           String?  @db.VarChar(1000)
+  Ip                String?  @db.VarChar(45)
   /// pending | done | rejected
-  Status    String   @default("pending", map: "DF_WithdrawalRequest_Status") @db.VarChar(12)
-  CreatedAt DateTime @default(dbgenerated("getdate()"), map: "DF_WithdrawalRequest_CreatedAt") @db.DateTime
+  Status            String   @default("pending", map: "DF_WithdrawalRequest_Status") @db.VarChar(12)
+  CreatedAt         DateTime @default(dbgenerated("getdate()"), map: "DF_WithdrawalRequest_CreatedAt") @db.DateTime
+  /// Revisión automática (migración 13), solo informativa: Payment encontrado
+  PaymentId         Int?
+  /// Marcas separadas por coma (withdrawal-rules.ts); '' = en regla, null = sin revisar
+  CheckFlags        String?  @db.VarChar(200)
+  /// Días corridos desde la acreditación del pago
+  DaysSincePurchase Int?
+  /// Pedidos anteriores de la misma cuenta o correo en los últimos 90 días
+  PriorRequests     Int      @default(0, map: "DF_WithdrawalRequest_PriorRequests")
+
+  @@index([AccountId, CreatedAt], map: "IX_WithdrawalRequest_Account")
+  @@index([Email, CreatedAt], map: "IX_WithdrawalRequest_Email")
+  @@index([PaymentId], map: "IX_WithdrawalRequest_Payment")
 }
