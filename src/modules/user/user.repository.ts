@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { wzMd5Password } from '../../common/security/wz-md5';
 import { CreateUserDto } from './dto/create-user.dto';
 //import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './entities/user.entity';
@@ -21,7 +22,10 @@ export class UserRepository {
       data: {
         // Campos variables
         memb___id: createUserDto.username,
-        memb__pwd: createUserDto.password ?? '',
+        memb__pwd: wzMd5Password(
+          createUserDto.password ?? '',
+          createUserDto.username,
+        ),
         memb_name: createUserDto.name || createUserDto.username,
         mail_addr: createUserDto.email,
 
@@ -88,7 +92,7 @@ export class UserRepository {
       username: result.memb___id,
       name: result.memb_name,
       email: result.mail_addr ?? '',
-      password: result.memb__pwd,
+      passwordHash: result.memb__pwd,
       accountLevel: result.AccountLevel,
       controlCode: result.ctl1_code,
     };
@@ -98,10 +102,11 @@ export class UserRepository {
     return this.prisma.mEMB_INFO.findMany();
   }
 
-  updatePassword(id: number, password: string) {
+  /** El hash depende del nombre de la cuenta: tiene que ser el guardado. */
+  updatePassword(id: number, username: string, password: string) {
     return this.prisma.mEMB_INFO.update({
       where: { memb_guid: id },
-      data: { memb__pwd: password },
+      data: { memb__pwd: wzMd5Password(password, username) },
     });
   }
 

@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
 import { EmailService } from 'src/common/email/email.service';
+import { verifyWzMd5Password } from 'src/common/security/wz-md5';
 import { UserService } from '../user/user.service';
 import { LoginDto } from './dto/login.dto';
 
@@ -37,11 +37,15 @@ export class AuthService {
       throw new UnauthorizedException('Usuario o contraseña inválidos');
     }
 
-    const passwordMatches = credentials.password.startsWith('$2')
-      ? await bcrypt.compare(dto.password, credentials.password)
-      : dto.password === credentials.password;
-
-    if (!passwordMatches) {
+    // Mismo hash que el JoinServer (MD5Encryption = 1). La clave sale del
+    // nombre guardado de la cuenta, igual que en el juego.
+    if (
+      !verifyWzMd5Password(
+        dto.password,
+        credentials.username,
+        credentials.passwordHash,
+      )
+    ) {
       throw new UnauthorizedException('Usuario o contraseña inválidos');
     }
 
@@ -108,7 +112,11 @@ export class AuthService {
 
     const newPassword = this.userService.randomNumber();
 
-    await this.userService.updatePassword(user.id, newPassword.toString());
+    await this.userService.updatePassword(
+      user.id,
+      user.username,
+      newPassword.toString(),
+    );
 
     return {
       message: 'La contraseña fue actualizada correctamente',

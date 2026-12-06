@@ -10,8 +10,8 @@ PRINT 'Hora del servidor (hora oficial de las promos): ' + CONVERT(VARCHAR(19), 
 
 -- Datos de prueba: dos cuentas
 INSERT INTO dbo.MEMB_INFO (memb___id, memb__pwd, memb_name, sno__numb, bloc_code, ctl1_code, AccountLevel, AccountExpireDate)
-VALUES ('zzpaga', '1', 'zzpaga', '1', '0', '0', 2, DATEADD(DAY, 10, GETDATE())),
-       ('zznueva', '1', 'zznueva', '1', '0', '0', 0, GETDATE());
+VALUES ('zzpaga', dbo.fn_WzMd5Password('1', 'zzpaga'), 'zzpaga', '1', '0', '0', 2, DATEADD(DAY, 10, GETDATE())),
+       ('zznueva', dbo.fn_WzMd5Password('1', 'zznueva'), 'zznueva', '1', '0', '0', 0, GETDATE());
 
 -- 1) Personaje sin promo y con config fija en 0 puntos
 UPDATE dbo.NewPlayerBenefits SET BonusPoints = 0 WHERE Id = 1;

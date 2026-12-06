@@ -153,7 +153,8 @@ model GuildMember {
 model MEMB_INFO {
   memb_guid         Int       @id(clustered: false, sort: Desc, map: "PK_MEMB_INFO_1") @default(autoincrement())
   memb___id         String    @db.VarChar(10)
-  memb__pwd         String    @db.VarChar(10)
+  /// Hash MD5 de WebZen (16 bytes): src/common/security/wz-md5.ts
+  memb__pwd         Bytes     @db.VarBinary(16)
   memb_name         String    @db.VarChar(10)
   sno__numb         String    @db.Char(18)
   post_code         String?   @db.Char(6)

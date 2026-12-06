@@ -3,6 +3,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
+import { wzMd5Password } from 'src/common/security/wz-md5';
 
 type SeedRecord = Record<string, unknown>;
 
@@ -83,6 +84,11 @@ export class SeedService {
       (record) => {
         const account = { ...record };
         delete account.memb_guid;
+        // Seeds viejos traen la contraseña en texto plano; los exportados, el hash.
+        account.memb__pwd =
+          typeof record.memb__pwd === 'string'
+            ? wzMd5Password(record.memb__pwd, String(record.memb___id))
+            : this.bufferFromJson(record.memb__pwd);
         return this.datesFromJson(account) as Prisma.MEMB_INFOCreateManyInput;
       },
     );

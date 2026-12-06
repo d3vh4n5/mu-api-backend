@@ -107,8 +107,8 @@ export class UserService {
     return this.userRepository.findCredentialsByLogin(login);
   }
 
-  updatePassword(id: number, password: string) {
-    return this.userRepository.updatePassword(id, password);
+  updatePassword(id: number, username: string, password: string) {
+    return this.userRepository.updatePassword(id, username, password);
   }
 
   findOne(id: number) {
