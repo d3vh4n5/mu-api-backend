@@ -7,9 +7,10 @@ import { UpdatesService } from './updates.service';
 import { StatsService } from './stats.service';
 import { BenefitsCoreModule } from '../benefits/benefits-core.module';
 import { UserModule } from '../user/user.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
 
 @Module({
-  imports: [AuthModule, BenefitsCoreModule, UserModule],
+  imports: [AuthModule, BenefitsCoreModule, UserModule, AnalyticsModule],
   controllers: [AdminController],
   providers: [AdminService, AdminGuard, UpdatesService, StatsService],
 })

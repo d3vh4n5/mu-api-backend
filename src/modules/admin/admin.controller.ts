@@ -16,6 +16,8 @@ import { AdminGuard } from '../../common/guards/admin.guard';
 import { AdminActor, AdminService } from './admin.service';
 import { UpdatesService } from './updates.service';
 import { StatsService } from './stats.service';
+import { WebStatsService } from '../analytics/web-stats.service';
+import { WebStatsQueryDto } from '../analytics/dto/track-event.dto';
 import {
   AuditQueryDto,
   EditCharacterDto,
@@ -43,6 +45,7 @@ export class AdminController {
     private readonly adminService: AdminService,
     private readonly updatesService: UpdatesService,
     private readonly statsService: StatsService,
+    private readonly webStats: WebStatsService,
   ) {}
 
   /** Launcher, updater y manifest publicados en /downloads (solo lectura). */
@@ -132,6 +135,12 @@ export class AdminController {
   @Get('stats/online')
   onlineHistory(@Query() query: OnlineHistoryQueryDto) {
     return this.statsService.onlineHistory(query.range ?? '24h');
+  }
+
+  /** Tráfico de la web: visitas, páginas, clicks y descargas. */
+  @Get('stats/web')
+  webStatsReport(@Query() query: WebStatsQueryDto) {
+    return this.webStats.report(query.range ?? '7d');
   }
 
   @Get('characters/:name')

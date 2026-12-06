@@ -327,6 +327,38 @@ model OnlineSnapshot {
   @@index([CapturedAt], map: "IX_OnlineSnapshot_CapturedAt")
 }
 
+/// Eventos de la web (visitas, clicks, descargas) para las estadísticas del
+/// panel /admin. Anónimos: Visitor es un hash de IP + navegador que cambia
+/// cada día (no se guarda la IP) y Session un id al azar de la pestaña.
+model WebEvent {
+  Id         BigInt   @id(map: "PK_WebEvent") @default(autoincrement())
+  CreatedAt  DateTime @default(now(), map: "DF_WebEvent_CreatedAt") @db.DateTime
+  /// view | click | download | outbound | leave
+  Type       String   @db.VarChar(12)
+  Path       String   @db.NVarChar(200)
+  Label      String?  @db.NVarChar(100)
+  Target     String?  @db.NVarChar(300)
+  /// header | nav | footer | main
+  Area       String?  @db.VarChar(12)
+  /// Host del sitio de origen (solo en la primera página de la visita)
+  Referrer   String?  @db.NVarChar(100)
+  /// utm_source o equivalente
+  Source     String?  @db.NVarChar(60)
+  Visitor    String   @db.Char(16)
+  Session    String   @db.VarChar(16)
+  Entry      Boolean  @default(false, map: "DF_WebEvent_Entry")
+  Device     String   @db.VarChar(8)
+  Browser    String   @db.VarChar(16)
+  Os         String   @db.VarChar(16)
+  Country    String?  @db.Char(2)
+  LoggedIn   Boolean  @default(false, map: "DF_WebEvent_LoggedIn")
+  DurationMs Int?
+  Scroll     Int?     @db.TinyInt
+
+  @@index([CreatedAt], map: "IX_WebEvent_CreatedAt")
+  @@index([Type, CreatedAt], map: "IX_WebEvent_Type_CreatedAt")
+}
+
 /// Noticias del servidor: las carga el admin desde la web y se muestran en la
 /// web (/news) y resumidas en el launcher. Content está en Markdown.
 model News {
