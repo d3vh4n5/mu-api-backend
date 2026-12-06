@@ -7,11 +7,17 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { ADMIN_CONTROL_CODES } from '../../common/guards/admin.guard';
 import {
+  baseClassOf,
+  CLASS_CODES,
   classNameOf,
   effectiveAccountLevel,
+  LEVEL_RULES,
   mapNameOf,
+  MAX_LEVEL,
+  MAX_MONEY,
 } from '../account/game-rules';
-import { SetVipDto } from './dto/admin.dto';
+import { EditCharacterDto, SetVipDto } from './dto/admin.dto';
+import type { Prisma } from '../../../generated/prisma/client.js';
 import {
   AdminActor,
   AuditEntry,
@@ -28,6 +34,64 @@ export type { AdminActor } from '../../common/audit/admin-audit';
 const CHARACTER_BANNED = 1;
 const CHARACTER_GM = 32;
 const CHARACTER_NORMAL = 0;
+
+const CHARACTER_EDIT_SELECT = {
+  Name: true,
+  AccountID: true,
+  Class: true,
+  cLevel: true,
+  LevelUpPoint: true,
+  Strength: true,
+  Dexterity: true,
+  Vitality: true,
+  Energy: true,
+  Leadership: true,
+  ResetCount: true,
+  MasterResetCount: true,
+  Money: true,
+} as const;
+
+type CharacterEditRow = {
+  Name: string;
+  AccountID: string;
+  Class: number | null;
+  cLevel: number | null;
+  LevelUpPoint: number | null;
+  Strength: number | null;
+  Dexterity: number | null;
+  Vitality: number | null;
+  Energy: number | null;
+  Leadership: number | null;
+  ResetCount: number;
+  MasterResetCount: number;
+  Money: number | null;
+};
+
+type EditableFields = {
+  level: number;
+  freePoints: number;
+  strength: number;
+  dexterity: number;
+  vitality: number;
+  energy: number;
+  leadership: number;
+  resets: number;
+  masterResets: number;
+  money: number;
+};
+
+const EDIT_LABELS: Record<keyof EditableFields, string> = {
+  level: 'nivel',
+  freePoints: 'puntos libres',
+  strength: 'fuerza',
+  dexterity: 'agilidad',
+  vitality: 'vitalidad',
+  energy: 'energía',
+  leadership: 'command',
+  resets: 'resets',
+  masterResets: 'master resets',
+  money: 'zen',
+};
 
 @Injectable()
 export class AdminService {
@@ -473,7 +537,119 @@ export class AdminService {
     return { message: `${character.Name} ya no es GM` };
   }
 
+  /** Datos editables de un personaje (para el editor del panel). */
+  async characterDetail(name: string) {
+    const c = await this.prisma.character.findUnique({
+      where: { Name: name },
+      select: CHARACTER_EDIT_SELECT,
+    });
+    if (!c) throw new NotFoundException(`El personaje "${name}" no existe`);
+    return {
+      ...this.characterEditView(c),
+      online: await this.isOnline(c.AccountID),
+      limits: {
+        maxLevel: MAX_LEVEL,
+        maxStat: Math.max(...LEVEL_RULES.maxStatPoint),
+        maxMoney: MAX_MONEY,
+        resetLimit: Math.max(...LEVEL_RULES.resetLimit),
+      },
+    };
+  }
+
+  /**
+   * Cambia nivel, puntos, stats, resets o zen directo en la base.
+   *
+   * Solo con la cuenta desconectada: el GameServer guarda el personaje que
+   * tiene en memoria al salir y pisaría cualquier cambio hecho mientras juega.
+   */
+  async editCharacter(actor: AdminActor, name: string, dto: EditCharacterDto) {
+    const c = await this.prisma.character.findUnique({
+      where: { Name: name },
+      select: CHARACTER_EDIT_SELECT,
+    });
+    if (!c) throw new NotFoundException(`El personaje "${name}" no existe`);
+    if (await this.isOnline(c.AccountID)) {
+      throw new BadRequestException(
+        `La cuenta ${c.AccountID} está conectada: el juego pisaría los cambios al salir. Desconectala (/disconnect ${c.Name}) y volvé a intentar.`,
+      );
+    }
+
+    const before = this.characterEditView(c);
+    const isDl = baseClassOf(c.Class) === CLASS_CODES.DL;
+    if (dto.leadership !== undefined && dto.leadership > 0 && !isDl) {
+      throw new BadRequestException('Solo el Dark Lord usa Command');
+    }
+
+    const data: Prisma.CharacterUpdateInput = {};
+    const changes: Record<string, { from: number; to: number }> = {};
+    const fields: [keyof EditableFields, keyof Prisma.CharacterUpdateInput][] =
+      [
+        ['level', 'cLevel'],
+        ['freePoints', 'LevelUpPoint'],
+        ['strength', 'Strength'],
+        ['dexterity', 'Dexterity'],
+        ['vitality', 'Vitality'],
+        ['energy', 'Energy'],
+        ['leadership', 'Leadership'],
+        ['resets', 'ResetCount'],
+        ['masterResets', 'MasterResetCount'],
+        ['money', 'Money'],
+      ];
+    for (const [key, column] of fields) {
+      const value = dto[key];
+      if (value === undefined || value === before[key]) continue;
+      (data as Record<string, number>)[column] = value;
+      changes[key] = { from: before[key], to: value };
+    }
+
+    if (!Object.keys(changes).length) {
+      throw new BadRequestException('No hay cambios para guardar');
+    }
+    // Con otro nivel, la experiencia guardada ya no corresponde: en 0 el
+    // GameServer la lleva al mínimo del nivel al cargar el personaje
+    // (gObjCalcExperience); si quedara alta, subiría de nivel solo.
+    if (changes.level) data.Experience = 0;
+
+    await this.prisma.character.update({ where: { Name: c.Name }, data });
+    await this.log(actor, {
+      action: 'character.edit',
+      targetType: 'character',
+      target: c.Name,
+      reason: dto.reason,
+      details: { account: c.AccountID, changes },
+    });
+
+    const list = Object.entries(changes)
+      .map(([k, v]) => `${EDIT_LABELS[k as keyof EditableFields]} ${v.to}`)
+      .join(', ');
+    return { message: `${c.Name} actualizado: ${list}` };
+  }
+
   // ---------------------------------------------------------------- helpers
+
+  private characterEditView(c: CharacterEditRow): EditableFields & {
+    name: string;
+    account: string;
+    className: string;
+    isDarkLord: boolean;
+  } {
+    return {
+      name: c.Name,
+      account: c.AccountID,
+      className: classNameOf(c.Class),
+      isDarkLord: baseClassOf(c.Class) === CLASS_CODES.DL,
+      level: c.cLevel ?? 1,
+      freePoints: c.LevelUpPoint ?? 0,
+      strength: c.Strength ?? 0,
+      dexterity: c.Dexterity ?? 0,
+      vitality: c.Vitality ?? 0,
+      energy: c.Energy ?? 0,
+      leadership: c.Leadership ?? 0,
+      resets: c.ResetCount,
+      masterResets: c.MasterResetCount,
+      money: c.Money ?? 0,
+    };
+  }
 
   private async setCharacterCode(
     actor: AdminActor,

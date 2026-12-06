@@ -276,6 +276,117 @@ describe('AdminService', () => {
   });
 });
 
+describe('AdminService.editCharacter', () => {
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    Name: 'Pepe',
+    AccountID: 'pepe',
+    Class: 16, // Dark Knight
+    cLevel: 350,
+    LevelUpPoint: 10,
+    Strength: 500,
+    Dexterity: 300,
+    Vitality: 200,
+    Energy: 50,
+    Leadership: 0,
+    ResetCount: 12,
+    MasterResetCount: 0,
+    Money: 1000,
+    ...overrides,
+  });
+
+  function setup(online: boolean, character = row()) {
+    const prisma = {
+      ...createPrismaMock([]),
+      mEMB_STAT: {
+        findUnique: jest.fn(() =>
+          Promise.resolve({ ConnectStat: online ? 1 : 0 }),
+        ),
+      },
+    };
+    prisma.character.findUnique = jest.fn(() =>
+      Promise.resolve(character),
+    ) as never;
+    const service = new AdminService(
+      prisma as never,
+      benefitsMock() as never,
+      {} as never,
+    );
+    return { prisma, service };
+  }
+
+  it('guarda solo lo que cambió y lo deja en la auditoría', async () => {
+    const { prisma, service } = setup(false);
+
+    await service.editCharacter(actor, 'Pepe', {
+      resets: 20,
+      freePoints: 10, // igual al actual: no se toca
+      money: 50_000_000,
+      reason: 'Compensación',
+    });
+
+    expect(prisma.character.update).toHaveBeenCalledWith({
+      where: { Name: 'Pepe' },
+      data: { ResetCount: 20, Money: 50_000_000 },
+    });
+    const call = prisma.adminAuditLog.create.mock.calls[0] as unknown as [
+      { data: { Action: string; Details: string } },
+    ];
+    expect(call[0].data.Action).toBe('character.edit');
+    expect(JSON.parse(call[0].data.Details)).toEqual({
+      account: 'pepe',
+      changes: {
+        resets: { from: 12, to: 20 },
+        money: { from: 1000, to: 50_000_000 },
+      },
+    });
+  });
+
+  it('al cambiar el nivel pone la experiencia en 0', async () => {
+    const { prisma, service } = setup(false);
+
+    await service.editCharacter(actor, 'Pepe', { level: 100 });
+
+    expect(prisma.character.update).toHaveBeenCalledWith({
+      where: { Name: 'Pepe' },
+      data: { cLevel: 100, Experience: 0 },
+    });
+  });
+
+  it('rechaza la edición si la cuenta está conectada', async () => {
+    const { prisma, service } = setup(true);
+
+    await expect(
+      service.editCharacter(actor, 'Pepe', { level: 100 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.character.update).not.toHaveBeenCalled();
+  });
+
+  it('no da Command a una clase que no es Dark Lord', async () => {
+    const { prisma, service } = setup(false);
+
+    await expect(
+      service.editCharacter(actor, 'Pepe', { leadership: 100 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.character.update).not.toHaveBeenCalled();
+  });
+
+  it('avisa si no hay cambios', async () => {
+    const { service } = setup(false);
+
+    await expect(
+      service.editCharacter(actor, 'Pepe', { level: 350 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('el personaje tiene que existir', async () => {
+    const { service } = setup(false, null as never);
+
+    await expect(
+      service.editCharacter(actor, 'Nadie', { level: 2 }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
 describe('AdminService.accountDetail — beneficios', () => {
   it('incluye los beneficios recibidos por la cuenta', async () => {
     const prisma = {

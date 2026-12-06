@@ -20,6 +20,7 @@ import { VipModule } from './modules/vip/vip.module';
 import { BenefitsModule } from './modules/benefits/benefits.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { LegalModule } from './modules/legal/legal.module';
+import { TicketsModule } from './modules/tickets/tickets.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
 import { AppThrottlerGuard } from './common/security/app-throttler.guard';
@@ -56,6 +57,7 @@ const devOnlyModules =
     NewsModule,
     VipModule,
     LegalModule,
+    TicketsModule,
     BenefitsModule,
     PaymentsModule,
     ...devOnlyModules,

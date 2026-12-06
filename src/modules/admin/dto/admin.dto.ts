@@ -50,6 +50,81 @@ export class SetVipDto extends OptionalReasonDto {
   mode?: 'set' | 'extend';
 }
 
+/**
+ * Edición de un personaje desde el panel. Solo se mandan los campos que
+ * cambian. Los topes los vuelve a revisar el servicio con las reglas del
+ * servidor (game-rules.ts).
+ */
+export class EditCharacterDto extends OptionalReasonDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(400)
+  level?: number;
+
+  /** Puntos libres (LevelUpPoint). */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  freePoints?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(32767)
+  strength?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(32767)
+  dexterity?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(32767)
+  vitality?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(32767)
+  energy?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(32767)
+  leadership?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  resets?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  masterResets?: number;
+
+  /** Zen en el inventario. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2_000_000_000)
+  money?: number;
+}
+
+export class OnlineHistoryQueryDto {
+  @IsOptional()
+  @IsIn(['24h', '7d', '30d', '90d'], { message: 'Rango inválido' })
+  range?: '24h' | '7d' | '30d' | '90d';
+}
+
 export class VipListQueryDto {
   @IsOptional()
   @IsIn(['active', 'expired', 'all'], { message: 'Filtro inválido' })

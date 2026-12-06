@@ -33,6 +33,12 @@ export const LEVEL_RULES = {
   maxStatPoint: [32767, 32767, 32767, 32767],
 } as const;
 
+/** MaxLevel (GameServerInfo - Character.dat). */
+export const MAX_LEVEL = 400;
+
+/** MAX_MONEY del GameServer (User.h): tope de zen en el inventario. */
+export const MAX_MONEY = 2_000_000_000;
+
 /** CommandResetStartLevel_AL* */
 export const RESET_START_LEVEL = 1;
 

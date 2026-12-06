@@ -7,6 +7,8 @@ old
 # VPS: servicio node-windows (exe, xml y logs) y archivos del cliente MU
 /daemon
 /public
+# Adjuntos de tickets (datos de jugadores)
+/uploads
 
 # Logs
 logs

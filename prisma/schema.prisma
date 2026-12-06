@@ -316,6 +316,17 @@ model AdminAuditLog {
   @@index([Target], map: "IX_AdminAuditLog_Target")
 }
 
+/// Cantidad de cuentas conectadas, tomada por la API cada 5 minutos
+/// (OnlineSamplerService) para el gráfico del panel /admin.
+/// CapturedAt es GETDATE() del SQL Server (hora del servidor, como ConnectTM).
+model OnlineSnapshot {
+  Id         Int      @id(map: "PK_OnlineSnapshot") @default(autoincrement())
+  CapturedAt DateTime @default(now(), map: "DF_OnlineSnapshot_CapturedAt") @db.DateTime
+  Accounts   Int
+
+  @@index([CapturedAt], map: "IX_OnlineSnapshot_CapturedAt")
+}
+
 /// Noticias del servidor: las carga el admin desde la web y se muestran en la
 /// web (/news) y resumidas en el launcher. Content está en Markdown.
 model News {
@@ -515,4 +526,60 @@ model WithdrawalRequest {
   @@index([AccountId, CreatedAt], map: "IX_WithdrawalRequest_Account")
   @@index([Email, CreatedAt], map: "IX_WithdrawalRequest_Email")
   @@index([PaymentId], map: "IX_WithdrawalRequest_Payment")
+}
+
+/// Tickets de soporte abiertos desde "Mi cuenta" (migración 11). Los admins
+/// y el jugador se responden por turnos desde /admin y Mi cuenta. Fechas: GETDATE() del SQL Server.
+model SupportTicket {
+  Id          Int                       @id(map: "PK_SupportTicket") @default(autoincrement())
+  /// TCK-XXXXXXXX
+  Code        String                    @unique(map: "UQ_SupportTicket_Code") @db.VarChar(16)
+  AccountId   String                    @db.VarChar(10)
+  Email       String?                   @db.VarChar(100)
+  Subject     String                    @db.NVarChar(120)
+  Message     String                    @db.NVarChar(2000)
+  /// open | closed
+  Status      String                    @default("open", map: "DF_SupportTicket_Status") @db.VarChar(12)
+  /// player | staff: quién escribió último (player = espera respuesta del staff)
+  LastAuthor  String                    @default("player", map: "DF_SupportTicket_LastAuthor") @db.VarChar(10)
+  ClosedAt    DateTime?                 @db.DateTime
+  Ip          String?                   @db.VarChar(45)
+  CreatedAt   DateTime                  @default(dbgenerated("getdate()"), map: "DF_SupportTicket_CreatedAt") @db.DateTime
+  UpdatedAt   DateTime                  @default(dbgenerated("getdate()"), map: "DF_SupportTicket_UpdatedAt") @db.DateTime
+  Messages    SupportTicketMessage[]
+  Attachments SupportTicketAttachment[]
+
+  @@index([Status, CreatedAt], map: "IX_SupportTicket_Status_Created")
+  @@index([AccountId, CreatedAt], map: "IX_SupportTicket_Account_Created")
+}
+
+/// Respuestas de un ticket, en orden (migración 12). El primer mensaje es SupportTicket.Message.
+model SupportTicketMessage {
+  Id         Int           @id(map: "PK_SupportTicketMessage") @default(autoincrement())
+  TicketId   Int
+  /// player | staff
+  Author     String        @db.VarChar(10)
+  AuthorName String        @db.VarChar(10)
+  Body       String        @db.NVarChar(2000)
+  CreatedAt  DateTime      @default(dbgenerated("getdate()"), map: "DF_SupportTicketMessage_CreatedAt") @db.DateTime
+  Ticket     SupportTicket @relation(fields: [TicketId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_SupportTicketMessage_Ticket")
+
+  @@index([TicketId, CreatedAt], map: "IX_SupportTicketMessage_Ticket")
+}
+
+/// Adjuntos de un ticket (migración 14). El archivo está en disco (UPLOADS_DIR);
+/// acá solo la ruta relativa. MessageId NULL = mensaje de apertura.
+model SupportTicketAttachment {
+  Id          Int           @id(map: "PK_SupportTicketAttachment") @default(autoincrement())
+  TicketId    Int
+  MessageId   Int?
+  FileName    String        @db.NVarChar(120)
+  ContentType String        @db.VarChar(60)
+  Size        Int
+  /// Relativa a UPLOADS_DIR: tickets/<TicketId>/<uuid>.<ext>
+  StoragePath String        @db.VarChar(200)
+  CreatedAt   DateTime      @default(dbgenerated("getdate()"), map: "DF_SupportTicketAttachment_CreatedAt") @db.DateTime
+  Ticket      SupportTicket @relation(fields: [TicketId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_SupportTicketAttachment_Ticket")
+
+  @@index([TicketId, MessageId], map: "IX_SupportTicketAttachment_Ticket")
 }

@@ -15,8 +15,11 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
 import { AdminActor, AdminService } from './admin.service';
 import { UpdatesService } from './updates.service';
+import { StatsService } from './stats.service';
 import {
   AuditQueryDto,
+  EditCharacterDto,
+  OnlineHistoryQueryDto,
   OptionalReasonDto,
   ReasonDto,
   SearchDto,
@@ -39,6 +42,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly updatesService: UpdatesService,
+    private readonly statsService: StatsService,
   ) {}
 
   /** Launcher, updater y manifest publicados en /downloads (solo lectura). */
@@ -118,6 +122,31 @@ export class AdminController {
     @Body() dto: SetVipDto,
   ) {
     return this.adminService.setVip(this.actor(req), username, dto);
+  }
+
+  @Get('stats')
+  stats() {
+    return this.statsService.overview();
+  }
+
+  @Get('stats/online')
+  onlineHistory(@Query() query: OnlineHistoryQueryDto) {
+    return this.statsService.onlineHistory(query.range ?? '24h');
+  }
+
+  @Get('characters/:name')
+  characterDetail(@Param('name') name: string) {
+    return this.adminService.characterDetail(name);
+  }
+
+  @Post('characters/:name/edit')
+  @HttpCode(200)
+  editCharacter(
+    @Req() req: AdminRequest,
+    @Param('name') name: string,
+    @Body() dto: EditCharacterDto,
+  ) {
+    return this.adminService.editCharacter(this.actor(req), name, dto);
   }
 
   @Post('characters/:name/ban')

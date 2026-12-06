@@ -4,12 +4,13 @@ import { AuthModule } from '../auth/auth.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { UpdatesService } from './updates.service';
+import { StatsService } from './stats.service';
 import { BenefitsCoreModule } from '../benefits/benefits-core.module';
 import { UserModule } from '../user/user.module';
 
 @Module({
   imports: [AuthModule, BenefitsCoreModule, UserModule],
   controllers: [AdminController],
-  providers: [AdminService, AdminGuard, UpdatesService],
+  providers: [AdminService, AdminGuard, UpdatesService, StatsService],
 })
 export class AdminModule {}

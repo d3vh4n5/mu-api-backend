@@ -19,6 +19,8 @@ export class EmailService {
     arrRecipients: EmailRecipient[],
     subject: string,
     htmlContent: string,
+    /** A dónde va la respuesta si el destinatario contesta (el remitente es no-reply). */
+    replyTo?: EmailRecipient,
   ): Promise<SendTransacEmailResponse> {
     try {
       const response: SendTransacEmailResponse =
@@ -30,6 +32,7 @@ export class EmailService {
           to: arrRecipients,
           subject: subject,
           htmlContent: htmlContent,
+          ...(replyTo ? { replyTo } : {}),
           textContent: htmlContent.replace(/<[^>]+>/g, ''), // Remove HTML tags for plain text version
         });
 
@@ -229,6 +232,138 @@ export class EmailService {
       `[Arrepentimiento${alerts.length ? ' ⚠' : ''}] ${data.code} - ${data.account || data.email}`,
       this.layout('Arrepentimiento', 'Nuevo pedido de arrepentimiento', body),
     );
+  }
+
+  // ------------------------------------------------------------ tickets
+
+  /** Ticket de soporte: comprobante para el jugador con copia de lo que escribió. */
+  async sendTicketReceipt(
+    recipient: EmailRecipient,
+    data: {
+      code: string;
+      account: string;
+      subject: string;
+      message: string;
+      attachments?: number;
+    },
+  ): Promise<SendTransacEmailResponse> {
+    const displayName = this.escapeHtml(recipient.name || 'guerrero');
+    const body = `
+      <tr>
+        <td style="padding:36px 32px 12px;">
+          <p style="margin:0 0 16px;font-size:18px;line-height:28px;color:#cfb279;">Hola, <strong>${displayName}</strong>.</p>
+          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">Recibimos tu ticket. El staff lo va a revisar y te avisamos por correo cuando responda. Podés seguir la conversación desde Mi cuenta, en la pestaña Ayuda y soporte.</p>
+        </td>
+      </tr>
+      ${this.detailBox([
+        ['Código', data.code],
+        ['Cuenta', data.account],
+        ['Asunto', data.subject],
+      ])}
+      ${this.messageBox(data.message)}
+      ${this.button(this.ticketsUrl(), 'Ver mis tickets')}`;
+    return this.sendEmail(
+      [recipient],
+      `Ticket ${data.code}: ${data.subject}`,
+      this.layout('Ticket recibido', 'Recibimos tu ticket', body),
+    );
+  }
+
+  /** Ticket de soporte: aviso a admins y staff. Responder el mail le escribe al jugador. */
+  async sendTicketNotice(
+    recipients: EmailRecipient[],
+    data: {
+      code: string;
+      account: string;
+      email: string;
+      subject: string;
+      message: string;
+      /** true: el jugador respondió en un ticket que ya existía. */
+      followUp?: boolean;
+      /** Cantidad de archivos adjuntos (se ven en el panel). */
+      attachments?: number;
+    },
+  ): Promise<SendTransacEmailResponse> {
+    const adminUrl = `${process.env.FRONTEND_URL || 'http://localhost:4321'}/admin#tickets`;
+    const body = `
+      ${this.detailBox([
+        ['Código', data.code],
+        ['Cuenta', data.account],
+        ['Correo', data.email || '-'],
+        ['Asunto', data.subject],
+        ...(data.attachments
+          ? ([['Adjuntos', `${data.attachments} (ver en el panel)`]] as [
+              string,
+              string,
+            ][])
+          : []),
+      ])}
+      ${this.messageBox(data.message || '(solo adjuntos)')}
+      ${this.button(adminUrl, 'Ver en el panel')}`;
+    return this.sendEmail(
+      recipients,
+      `[Ticket] ${data.followUp ? 'Respuesta en ' : ''}${data.code} - ${data.account}: ${data.subject}`,
+      data.followUp
+        ? this.layout('Respuesta en ticket', 'El jugador respondió', body)
+        : this.layout('Nuevo ticket', 'Nuevo ticket de soporte', body),
+      data.email ? { email: data.email, name: data.account } : undefined,
+    );
+  }
+
+  /** El staff respondió el ticket desde el panel. */
+  async sendTicketReply(
+    recipient: EmailRecipient,
+    data: {
+      code: string;
+      subject: string;
+      reply: string;
+      closed: boolean;
+      attachments?: number;
+    },
+  ): Promise<SendTransacEmailResponse> {
+    const displayName = this.escapeHtml(recipient.name || 'guerrero');
+    const body = `
+      <tr>
+        <td style="padding:36px 32px 12px;">
+          <p style="margin:0 0 16px;font-size:18px;line-height:28px;color:#cfb279;">Hola, <strong>${displayName}</strong>.</p>
+          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">El staff respondió tu ticket <strong>${this.escapeHtml(data.code)}</strong> (${this.escapeHtml(data.subject)})${data.closed ? ' y lo dio por resuelto' : ''}.</p>
+        </td>
+      </tr>
+      ${this.messageBox(data.reply || '(te enviamos archivos adjuntos)')}
+      ${
+        data.attachments
+          ? `<tr><td style="padding:0 32px 12px;"><p style="margin:0;font-size:13px;line-height:22px;color:#b5a5c6;">Incluye ${data.attachments} archivo(s) adjunto(s): los ves en Mi cuenta.</p></td></tr>`
+          : ''
+      }
+      <tr>
+        <td style="padding:0 32px 12px;">
+          <p style="margin:0;font-size:13px;line-height:22px;color:#b5a5c6;">Para contestar, entrá a Mi cuenta: este correo no recibe respuestas.</p>
+        </td>
+      </tr>
+      ${this.button(this.ticketsUrl(), 'Ver mis tickets')}`;
+    return this.sendEmail(
+      [recipient],
+      `Respuesta a tu ticket ${data.code}`,
+      this.layout('Respuesta del staff', 'Respondimos tu ticket', body),
+    );
+  }
+
+  /** Texto libre del usuario, escapado y con saltos de línea. */
+  private messageBox(text: string): string {
+    return `
+      <tr>
+        <td style="padding:0 32px 20px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#070013;border:1px solid #461303;">
+            <tr>
+              <td style="padding:16px 20px;font-size:14px;line-height:23px;color:#b5a5c6;white-space:pre-wrap;">${this.escapeHtml(text)}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>`;
+  }
+
+  private ticketsUrl(): string {
+    return `${process.env.FRONTEND_URL || 'http://localhost:4321'}/account#ayuda`;
   }
 
   async sendPasswordResetEmail(
