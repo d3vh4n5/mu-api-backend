@@ -76,68 +76,144 @@ export class EmailService {
     );
   }
 
-  async sendWelcomeWithPasswordEmail(
+  /** Alta: link para verificar el email (sin esto no puede entrar al juego). */
+  async sendEmailVerification(
     recipient: EmailRecipient,
-    password: string,
+    token: string,
+    /** true: cuenta que ya jugaba y verifica desde "Mis datos". */
+    existing = false,
   ): Promise<SendTransacEmailResponse> {
-    const subject = 'Bienvenido a Mu Campana';
+    const url = `${process.env.FRONTEND_URL || 'http://localhost:4321'}/verify-email?token=${encodeURIComponent(token)}`;
     const displayName = this.escapeHtml(recipient.name || 'guerrero');
-    const htmlContent = `
-      <!doctype html>
-      <html lang="es">
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Bienvenido a Mu Campana</title>
-        </head>
-        <body style="margin:0;padding:0;background-color:#070013;color:#cfb279;font-family:Georgia,'Times New Roman',serif;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#070013;">
+    const body = `
+      <tr>
+        <td style="padding:36px 32px 12px;">
+          <p style="margin:0 0 16px;font-size:18px;line-height:28px;color:#cfb279;">Hola, <strong>${displayName}</strong>.</p>
+          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">${
+            existing
+              ? 'Pediste verificar el correo de tu cuenta de Mu Campana. Confirmá que es tuyo con el botón de abajo: así podemos ayudarte si alguna vez tenés que recuperar la cuenta.'
+              : 'Tu cuenta de Mu Campana está creada. Falta un solo paso: confirmá que este correo es tuyo. Hasta que lo hagas, la cuenta no puede entrar al juego.'
+          }</p>
+        </td>
+      </tr>
+      ${this.button(url, 'Verificar mi correo')}
+      <tr>
+        <td style="padding:0 32px 36px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#070013;border:1px solid #461303;">
             <tr>
-              <td align="center" style="padding:32px 16px;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#0f031d;border:1px solid #461303;overflow:hidden;">
-                  <tr>
-                    <td style="padding:30px 32px;background-color:#070013;border-bottom:3px solid #592bad;color:#cfb279;text-align:center;">
-                      <div style="font-size:13px;letter-spacing:3px;font-weight:bold;text-transform:uppercase;">Mu Campana</div>
-                      <div style="margin-top:10px;font-size:28px;line-height:36px;font-weight:bold;">Bienvenid@, guerrer@</div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style="padding:36px 32px 12px;">
-                      <p style="margin:0 0 16px;font-size:18px;line-height:28px;color:#cfb279;">Hola, <strong>${displayName}</strong>.</p>
-                      <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">Tu cuenta se ha creado correctamente. Ya puedes comenzar tu aventura en Mu Campana.</p>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style="padding:20px 32px;">
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#070013;border:1px solid #592bad;">
-                        <tr>
-                          <td style="padding:20px 24px;">
-                            <div style="font-size:12px;line-height:18px;color:#b5a5c6;text-transform:uppercase;letter-spacing:1px;">Tu contraseña</div>
-                            <div style="margin-top:8px;color:#cfb279;font-size:26px;line-height:34px;font-weight:bold;letter-spacing:2px;">${password}</div>
-                          </td>
-                        </tr>
-                      </table>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style="padding:8px 32px 36px;">
-                      <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;">Esta es la contraseña de tu cuenta. Guárdala en un lugar seguro y no la compartas con nadie.</p>
-                      <p style="margin:24px 0 0;font-size:15px;line-height:24px;color:#cfb279;font-weight:bold;">Nos vemos dentro, guerrer@.</p>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style="padding:18px 32px;background-color:#461303;text-align:center;">
-                      <p style="margin:0;color:#cfb279;font-size:12px;line-height:20px;">Este mensaje fue enviado automáticamente. No respondas a este correo.</p>
-                    </td>
-                  </tr>
-                </table>
+              <td style="padding:18px 20px;">
+                <p style="margin:0 0 10px;font-size:13px;line-height:22px;color:#b5a5c6;">El enlace vale 48 horas. Si vence, podés pedir otro desde la web.</p>
+                <p style="margin:0;font-size:13px;line-height:22px;color:#b5a5c6;">${
+                  existing
+                    ? 'Si no lo pediste vos, ignorá este correo.'
+                    : 'Si no creaste esta cuenta, ignorá este correo: sin verificar no se puede usar.'
+                }</p>
               </td>
             </tr>
           </table>
-        </body>
-      </html>
-    `;
-    return this.sendEmail([recipient], subject, htmlContent);
+        </td>
+      </tr>`;
+    return this.sendEmail(
+      [recipient],
+      existing
+        ? 'Verificá tu correo de Mu Campana'
+        : 'Verificá tu correo para empezar a jugar',
+      this.layout(
+        'Verificá tu correo',
+        existing ? 'Verificá tu correo' : 'Un paso más, guerrer@',
+        body,
+      ),
+    );
+  }
+
+  /** Aviso de seguridad: se cambió la contraseña desde "Mis datos". */
+  async sendPasswordChangedEmail(
+    recipient: EmailRecipient,
+    data: { account: string; when: string; ip: string | null },
+  ): Promise<SendTransacEmailResponse> {
+    const displayName = this.escapeHtml(recipient.name || 'guerrero');
+    const forgotUrl = `${process.env.FRONTEND_URL || 'http://localhost:4321'}/forgot-password`;
+    const body = `
+      <tr>
+        <td style="padding:36px 32px 12px;">
+          <p style="margin:0 0 16px;font-size:18px;line-height:28px;color:#cfb279;">Hola, <strong>${displayName}</strong>.</p>
+          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">Te avisamos que se cambió la contraseña de tu cuenta de Mu Campana. Desde ahora tenés que usar la nueva para entrar al juego y a la web.</p>
+        </td>
+      </tr>
+      ${this.detailBox([
+        ['Cuenta', data.account],
+        ['Fecha', data.when],
+        ...(data.ip ? ([['Desde la IP', data.ip]] as [string, string][]) : []),
+      ])}
+      <tr>
+        <td style="padding:8px 32px 8px;">
+          <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;">Si fuiste vos, no tenés que hacer nada. <strong style="color:#cfb279;">Si no fuiste vos</strong>, recuperá tu cuenta ahora y escribinos.</p>
+        </td>
+      </tr>
+      ${this.button(forgotUrl, 'Recuperar mi cuenta')}`;
+    return this.sendEmail(
+      [recipient],
+      'Se cambió la contraseña de tu cuenta',
+      this.layout('Contraseña cambiada', 'Tu contraseña cambió', body),
+    );
+  }
+
+  /** Botón de arrepentimiento: comprobante con el código para el jugador. */
+  async sendWithdrawalReceipt(
+    recipient: EmailRecipient,
+    data: { code: string; account: string; operation: string },
+  ): Promise<SendTransacEmailResponse> {
+    const body = `
+      <tr>
+        <td style="padding:36px 32px 12px;">
+          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">Recibimos tu solicitud de arrepentimiento. Guardá este código: identifica tu pedido.</p>
+        </td>
+      </tr>
+      ${this.detailBox([
+        ['Código', data.code],
+        ['Cuenta', data.account || '-'],
+        ['N.º de operación', data.operation || '-'],
+      ])}
+      <tr>
+        <td style="padding:8px 32px 36px;">
+          <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;">La vamos a revisar y te responderemos a este correo. Si corresponde, el reembolso se hace por el mismo medio de pago (Mercado Pago) y se quitan los beneficios VIP de esa compra.</p>
+        </td>
+      </tr>`;
+    return this.sendEmail(
+      [recipient],
+      `Solicitud de arrepentimiento ${data.code}`,
+      this.layout('Solicitud de arrepentimiento', 'Recibimos tu pedido', body),
+    );
+  }
+
+  /** Botón de arrepentimiento: aviso al staff. */
+  async sendWithdrawalNotice(
+    staff: EmailRecipient,
+    data: {
+      code: string;
+      email: string;
+      account: string;
+      operation: string;
+      message: string;
+    },
+  ): Promise<SendTransacEmailResponse> {
+    const body = `
+      ${this.detailBox([
+        ['Código', data.code],
+        ['Correo', data.email],
+        ['Cuenta', data.account || '-'],
+        ['N.º de operación', data.operation || '-'],
+      ])}
+      <tr>
+        <td style="padding:8px 32px 36px;">
+          <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;white-space:pre-wrap;">${this.escapeHtml(data.message || '(sin comentario)')}</p>
+        </td>
+      </tr>`;
+    return this.sendEmail(
+      [staff],
+      `[Arrepentimiento] ${data.code} - ${data.account || data.email}`,
+      this.layout('Arrepentimiento', 'Nuevo pedido de arrepentimiento', body),
+    );
   }
 
   async sendPasswordResetEmail(

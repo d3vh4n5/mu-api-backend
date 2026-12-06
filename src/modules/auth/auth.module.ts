@@ -33,6 +33,6 @@ import { RolesGuard } from '../../common/guards/roles.guard';
       },
     }),
   ],
-  exports: [JwtModule, JwtAuthGuard, RolesGuard],
+  exports: [JwtModule, JwtAuthGuard, RolesGuard, AuthService],
 })
 export class AuthModule {}

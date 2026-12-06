@@ -155,7 +155,7 @@ model MEMB_INFO {
   memb___id         String    @db.VarChar(10)
   /// Hash MD5 de WebZen (16 bytes): src/common/security/wz-md5.ts
   memb__pwd         Bytes     @db.VarBinary(16)
-  memb_name         String    @db.VarChar(10)
+  memb_name         String    @db.VarChar(100)
   sno__numb         String    @db.Char(18)
   post_code         String?   @db.Char(6)
   addr_info         String?   @db.VarChar(50)
@@ -457,4 +457,50 @@ model PaymentEvent {
 
   @@index([PaymentId, CreatedAt], map: "IX_PaymentEvent_Payment")
   @@index([MpPaymentId], map: "IX_PaymentEvent_MpPayment")
+}
+
+/// Datos del registro web (migración 8). Clave memb_guid: sobrevive a renombrar la cuenta.
+model AccountProfile {
+  MembGuid           Int       @id(map: "PK_AccountProfile")
+  /// ISO 3166-1 alfa-2
+  Country            String?   @db.Char(2)
+  /// E.164 (+5491112345678)
+  Phone              String?   @db.VarChar(16)
+  MarketingOptIn     Boolean   @default(false, map: "DF_AccountProfile_MarketingOptIn")
+  MarketingUpdatedAt DateTime? @db.DateTime
+  TermsVersion       String    @db.VarChar(20)
+  TermsAcceptedAt    DateTime  @default(dbgenerated("getdate()"), map: "DF_AccountProfile_TermsAcceptedAt") @db.DateTime
+  EmailVerifiedAt    DateTime? @db.DateTime
+  CreatedAt          DateTime  @default(dbgenerated("getdate()"), map: "DF_AccountProfile_CreatedAt") @db.DateTime
+  UpdatedAt          DateTime  @default(dbgenerated("getdate()"), map: "DF_AccountProfile_UpdatedAt") @db.DateTime
+
+  @@index([MarketingOptIn], map: "IX_AccountProfile_Marketing")
+}
+
+/// Historial de altas/bajas de promociones (prueba del consentimiento).
+model MarketingConsentLog {
+  Id        Int      @id(map: "PK_MarketingConsentLog") @default(autoincrement())
+  MembGuid  Int
+  OptIn     Boolean
+  /// register | account | admin
+  Source    String   @db.VarChar(20)
+  Phone     String?  @db.VarChar(16)
+  Ip        String?  @db.VarChar(45)
+  CreatedAt DateTime @default(dbgenerated("getdate()"), map: "DF_MarketingConsentLog_CreatedAt") @db.DateTime
+
+  @@index([MembGuid, CreatedAt], map: "IX_MarketingConsentLog_Account")
+}
+
+/// Pedidos del botón de arrepentimiento (Res. 424/2020).
+model WithdrawalRequest {
+  Id        Int      @id(map: "PK_WithdrawalRequest") @default(autoincrement())
+  Code      String   @unique(map: "UQ_WithdrawalRequest_Code") @db.VarChar(16)
+  Email     String   @db.VarChar(100)
+  AccountId String?  @db.VarChar(10)
+  Operation String?  @db.VarChar(30)
+  Message   String?  @db.VarChar(1000)
+  Ip        String?  @db.VarChar(45)
+  /// pending | done | rejected
+  Status    String   @default("pending", map: "DF_WithdrawalRequest_Status") @db.VarChar(12)
+  CreatedAt DateTime @default(dbgenerated("getdate()"), map: "DF_WithdrawalRequest_CreatedAt") @db.DateTime
 }

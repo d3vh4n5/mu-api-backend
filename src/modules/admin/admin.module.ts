@@ -5,9 +5,10 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { UpdatesService } from './updates.service';
 import { BenefitsCoreModule } from '../benefits/benefits-core.module';
+import { UserModule } from '../user/user.module';
 
 @Module({
-  imports: [AuthModule, BenefitsCoreModule],
+  imports: [AuthModule, BenefitsCoreModule, UserModule],
   controllers: [AdminController],
   providers: [AdminService, AdminGuard, UpdatesService],
 })

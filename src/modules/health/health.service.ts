@@ -36,6 +36,24 @@ export class HealthService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
+   * Hora oficial del juego (GETDATE() del SQL Server) y su desfase con UTC.
+   * Las fechas de la base son hora local del servidor sin zona: con el
+   * desfase la web las pasa a la hora de cada jugador.
+   * `serverTime` va con "Z" pero es la hora de pared del servidor (igual que
+   * todas las fechas que devuelve Prisma).
+   */
+  async serverClock() {
+    const rows = await this.prisma.$queryRaw<
+      { now: Date; offset: number }[]
+    >`SELECT GETDATE() AS now, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()) AS offset`;
+    return {
+      serverTime: rows[0].now.toISOString(),
+      // Redondeado a 15 min: GETDATE y GETUTCDATE pueden diferir en un tic
+      utcOffsetMinutes: Math.round(Number(rows[0].offset) / 15) * 15,
+    };
+  }
+
+  /**
    * Estado general para monitoreo externo (UptimeRobot, etc.): base de datos y
    * puertos de cada servidor del MU.
    */

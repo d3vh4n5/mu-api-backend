@@ -18,6 +18,8 @@ import {
   writeAdminAudit,
 } from '../../common/audit/admin-audit';
 
+import { UserService } from '../user/user.service';
+import { UNVERIFIED_BLOCK_CODE } from '../user/user.repository';
 import { BenefitsService } from '../benefits/benefits.service';
 import { serverNow } from '../benefits/server-clock';
 
@@ -32,6 +34,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly benefitsService: BenefitsService,
+    private readonly userService: UserService,
   ) {}
 
   // ---------------------------------------------------------------- lectura
@@ -52,6 +55,7 @@ export class AdminService {
           memb_name: true,
           mail_addr: true,
           ctl1_code: true,
+          bloc_code: true,
           AccountLevel: true,
           AccountExpireDate: true,
         },
@@ -79,6 +83,7 @@ export class AdminService {
         name: a.memb_name,
         email: a.mail_addr ?? '',
         status: this.accountStatus(a.ctl1_code),
+        emailVerified: a.bloc_code !== UNVERIFIED_BLOCK_CODE,
         accountLevel: effectiveAccountLevel(
           a.AccountLevel,
           a.AccountExpireDate,
@@ -128,6 +133,7 @@ export class AdminService {
         email: account.mail_addr ?? '',
         status: this.accountStatus(account.ctl1_code),
         controlCode: account.ctl1_code,
+        emailVerified: account.bloc_code !== UNVERIFIED_BLOCK_CODE,
         storedAccountLevel: account.AccountLevel,
         accountLevel: effectiveAccountLevel(
           account.AccountLevel,
@@ -249,6 +255,32 @@ export class AdminService {
       reason,
     });
     return { message: `Cuenta ${username} desbaneada` };
+  }
+
+  /**
+   * Verificar el email a mano (el jugador no recibe el mail): desbloquea el
+   * juego y da el VIP de bienvenida, igual que el link.
+   */
+  async verifyAccountEmail(
+    actor: AdminActor,
+    username: string,
+    reason?: string,
+  ) {
+    const account = await this.findAccount(username);
+    if (account.bloc_code !== UNVERIFIED_BLOCK_CODE) {
+      throw new BadRequestException('La cuenta ya tiene el correo verificado');
+    }
+    await this.userService.verifyEmail(account.memb_guid, account.memb___id);
+    await this.log(actor, {
+      action: 'account.verify_email',
+      targetType: 'account',
+      target: username,
+      reason,
+      details: { email: account.mail_addr },
+    });
+    return {
+      message: `Correo de ${username} verificado: ya puede entrar al juego`,
+    };
   }
 
   /** Cuentas con nivel VIP guardado (> 0), vigentes y/o vencidas. */

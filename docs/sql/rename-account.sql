@@ -94,6 +94,9 @@ BEGIN TRY
         UPDATE [dbo].[PlayerBenefitLog] SET [AccountId] = @New WHERE [AccountId] = @Old;
     IF OBJECT_ID('dbo.Payment', 'U') IS NOT NULL
         UPDATE [dbo].[Payment] SET [AccountId] = @New WHERE [AccountId] = @Old;
+    IF OBJECT_ID('dbo.WithdrawalRequest', 'U') IS NOT NULL
+        UPDATE [dbo].[WithdrawalRequest] SET [AccountId] = @New WHERE [AccountId] = @Old;
+    -- AccountProfile y MarketingConsentLog usan memb_guid: no cambian.
 
     -- Autoria de acciones de admin (solo si la cuenta es admin)
     IF OBJECT_ID('dbo.AdminAuditLog', 'U') IS NOT NULL

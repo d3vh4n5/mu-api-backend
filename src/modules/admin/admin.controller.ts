@@ -96,6 +96,20 @@ export class AdminController {
     );
   }
 
+  @Post('accounts/:username/verify-email')
+  @HttpCode(200)
+  verifyEmail(
+    @Req() req: AdminRequest,
+    @Param('username') username: string,
+    @Body() dto: OptionalReasonDto,
+  ) {
+    return this.adminService.verifyAccountEmail(
+      this.actor(req),
+      username,
+      dto.reason,
+    );
+  }
+
   @Post('accounts/:username/vip')
   @HttpCode(200)
   setVip(

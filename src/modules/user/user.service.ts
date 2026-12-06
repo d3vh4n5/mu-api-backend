@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   InternalServerErrorException,
@@ -9,6 +10,8 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UserRepository } from './user.repository';
 import { EmailService } from 'src/common/email/email.service';
 import { BenefitsService } from '../benefits/benefits.service';
+import { TERMS_VERSION } from 'src/common/legal/terms';
+import { normalizePhone } from './validators/phone';
 
 @Injectable()
 export class UserService {
@@ -22,8 +25,28 @@ export class UserService {
     return Math.floor(100000 + Math.random() * 900000);
   }
 
-  async create(createUserDto: CreateUserDto) {
-    const { username, email } = createUserDto;
+  /**
+   * Alta desde la web. La cuenta queda bloqueada para el juego hasta que
+   * verifique el email con el link que le mandamos (AuthService).
+   * `sendVerification` lo pasa AuthService para no depender de él acá.
+   */
+  async create(
+    createUserDto: CreateUserDto,
+    options: {
+      ip?: string | null;
+      sendVerification: (user: {
+        id: number;
+        email: string;
+        name: string;
+      }) => Promise<unknown>;
+    },
+  ) {
+    const username = createUserDto.username.trim();
+    const email = createUserDto.email.trim();
+    const phone = normalizePhone(createUserDto.phone);
+    if (!phone) {
+      throw new BadRequestException('El celular no es válido');
+    }
 
     const existingUser = await this.userRepository.findByUsername(username);
     const existingEmail = await this.userRepository.findByEmail(email);
@@ -36,34 +59,26 @@ export class UserService {
       throw new ConflictException('El nombre de usuario ya existe');
     }
 
-    const randomNumber = this.randomNumber();
-
-    // VIP de bienvenida (config fija o promo vigente, en hora del servidor SQL)
-    const welcome = await this.benefitsService.welcomeForRegistration();
-
-    const result = await this.userRepository.create(
-      {
-        ...createUserDto,
-        password: randomNumber.toString(),
-      },
-      { accountLevel: welcome.accountLevel, expiresAt: welcome.expiresAt },
-    );
-
-    if (!result) {
-      throw new Error('Error al crear el usuario');
-    }
+    const result = await this.userRepository.create({
+      username,
+      password: createUserDto.password,
+      name: createUserDto.name.trim().replace(/\s+/g, ' '),
+      email,
+      country: createUserDto.country.toUpperCase(),
+      phone,
+      marketingOptIn: createUserDto.marketingOptIn === true,
+      termsVersion: TERMS_VERSION,
+      ip: options.ip ?? null,
+    });
 
     try {
-      const emailResult = await this.emailService.sendWelcomeWithPasswordEmail(
-        { email: result.email, name: result.name },
-        randomNumber.toString(),
-      );
-
-      Logger.log(
-        `Email sent to ${result.email}: ${JSON.stringify(emailResult)}`,
-      );
+      await options.sendVerification({
+        id: result.id,
+        email: result.email,
+        name: result.name,
+      });
     } catch (error) {
-      // Rollback manual
+      // Sin el mail no puede verificar ni jugar: mejor que vuelva a intentar
       await this.userRepository.delete(result.id);
 
       Logger.error(
@@ -72,9 +87,33 @@ export class UserService {
       );
 
       throw new InternalServerErrorException(
-        'No se pudo enviar el correo de bienvenida',
+        'No se pudo enviar el correo de verificación. Intentá de nuevo en unos minutos.',
       );
     }
+
+    return { id: result.id, username: result.username, email: result.email };
+  }
+
+  findVerificationState(id: number) {
+    return this.userRepository.findVerificationState(id);
+  }
+
+  confirmExistingEmail(id: number) {
+    return this.userRepository.confirmExistingEmail(id);
+  }
+
+  /**
+   * Verifica el email: desbloquea el juego y da el VIP de bienvenida (config
+   * fija o promo vigente al momento de verificar, en hora del SQL Server).
+   * Devuelve false si ya estaba verificada.
+   */
+  async verifyEmail(id: number, username: string): Promise<boolean> {
+    const welcome = await this.benefitsService.welcomeForRegistration();
+    const verified = await this.userRepository.markEmailVerified(id, {
+      accountLevel: welcome.accountLevel,
+      expiresAt: welcome.expiresAt,
+    });
+    if (!verified) return false;
 
     if (welcome.grant) {
       try {
@@ -91,8 +130,7 @@ export class UserService {
         );
       }
     }
-
-    return result;
+    return true;
   }
 
   findAll() {

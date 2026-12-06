@@ -48,6 +48,14 @@ export class HealthController {
     return status;
   }
 
+  /** Hora del servidor para la web (estado del server y fechas en hora local). */
+  @Get('/time')
+  @UseGuards(ApiKeyGuard)
+  @Header('Cache-Control', 'no-store')
+  getServerTime() {
+    return this.healthService.serverClock();
+  }
+
   @Get('/readiness')
   @UseGuards(ApiKeyGuard)
   getStatus(): Promise<HealthResponseDto> {

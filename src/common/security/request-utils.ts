@@ -36,3 +36,11 @@ export function isBffRequest(req: Request): boolean {
     process.env.SECRET_API_KEY,
   ]);
 }
+
+/** IP real del usuario: la que informa el BFF o, si no, la de la conexión. */
+export function realClientIp(req: Request): string {
+  const forwarded = isBffRequest(req)
+    ? headerValue(req, 'x-client-ip')
+    : undefined;
+  return (forwarded ?? clientIp(req)).slice(0, 45);
+}
