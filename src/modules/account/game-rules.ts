@@ -22,14 +22,17 @@ export const CLASS_CODES = {
   DL: 4,
 } as const satisfies Record<string, BaseClass>;
 
-/** Valores por nivel de cuenta (índice = AccountLevel 0..3). */
+/**
+ * Valores por nivel de cuenta (índice = AccountLevel 0..3). El VIP 3 no se vende: lo da el admin
+ * por SQL para el acceso al cliente web, con los mismos beneficios que el VIP 2.
+ */
 export const LEVEL_RULES = {
-  resetLevel: [400, 390, 370, 350],
-  resetMoney: [5_000_000, 4_000_000, 3_000_000, 1_000_000],
+  resetLevel: [400, 390, 370, 370],
+  resetMoney: [5_000_000, 4_000_000, 3_000_000, 3_000_000],
   resetPoint: [400, 500, 800, 800],
   resetCount: [1, 1, 1, 1],
   resetLimit: [300, 300, 300, 300],
-  pkClearMoney: [5_000_000, 3_000_000, 1_500_000, 500_000],
+  pkClearMoney: [5_000_000, 3_000_000, 1_500_000, 1_500_000],
   maxStatPoint: [32767, 32767, 32767, 32767],
 } as const;
 

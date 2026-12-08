@@ -64,12 +64,16 @@ describe('game-rules', () => {
       resetPoint: 400,
       pkClearMoney: 5_000_000,
     });
-    expect(rulesFor(3)).toMatchObject({
-      resetLevel: 350,
-      resetMoney: 1_000_000,
+    expect(rulesFor(2)).toMatchObject({
+      resetLevel: 370,
+      resetMoney: 3_000_000,
       resetPoint: 800,
-      pkClearMoney: 500_000,
+      pkClearMoney: 1_500_000,
     });
+  });
+
+  it('el VIP 3 (acceso al cliente web) tiene los mismos beneficios que el VIP 2', () => {
+    expect(rulesFor(3)).toEqual(rulesFor(2));
   });
 
   describe('computeResetPoints', () => {
