@@ -2,9 +2,10 @@ import { bucketSnapshots, registrationsPerDay } from './stats.service';
 
 jest.mock('../../prisma/prisma.service', () => ({ PrismaService: class {} }));
 
-const at = (iso: string, accounts: number) => ({
+const at = (iso: string, accounts: number, web = 0) => ({
   CapturedAt: new Date(iso),
   Accounts: accounts,
+  WebAccounts: web,
 });
 
 describe('bucketSnapshots', () => {
@@ -12,15 +13,15 @@ describe('bucketSnapshots', () => {
     const points = bucketSnapshots(
       [
         at('2026-12-06T11:05:00Z', 4),
-        at('2026-12-06T10:00:00Z', 2),
-        at('2026-12-06T10:30:00Z', 5),
+        at('2026-12-06T10:00:00Z', 2, 1),
+        at('2026-12-06T10:30:00Z', 5, 2),
         at('2026-12-06T10:55:00Z', 3),
       ],
       60 * 60 * 1000,
     );
     expect(points).toEqual([
-      { t: '2026-12-06T10:00:00.000Z', avg: 3.3, max: 5 },
-      { t: '2026-12-06T11:00:00.000Z', avg: 4, max: 4 },
+      { t: '2026-12-06T10:00:00.000Z', avg: 3.3, max: 5, webAvg: 1, webMax: 2 },
+      { t: '2026-12-06T11:00:00.000Z', avg: 4, max: 4, webAvg: 0, webMax: 0 },
     ]);
   });
 

@@ -27,10 +27,19 @@ Backup diario de la base con verificación y copia fuera del VPS: ver
 
 ## Actualizar
 
-Ejecutar `update_api.bat` como Administrador. El script detiene el servicio,
-respalda los logs, corre `git pull`, `npm ci`, `prisma generate`,
-`prisma migrate deploy` y `nest build`, y vuelve a iniciar el servicio. Si algún
-paso falla, el servicio queda detenido y el script lo informa.
+Ejecutar `update_api.bat` como Administrador. Con la API todavía andando, arma
+una copia del commit nuevo en `..pi-staging` (un `git worktree`) y ahí corre
+`npm ci`, `prisma generate` y `nest build`. Si algo falla, no toca el servicio.
+Si todo sale bien: detiene el servicio, respalda los logs, corre
+`prisma migrate deploy`, actualiza el código (`git merge --ff-only`), cambia
+`dist`, `node_modules` y `generated` por los recién compilados y vuelve a
+iniciar el servicio. La caída dura solo ese cambio.
+
+- Si fallan las migraciones, vuelve a iniciar la versión anterior.
+- Si la versión nueva no arranca, restaura la anterior (las migraciones ya
+  aplicadas quedan).
+- La versión anterior queda en `dist.old`, `node_modules.old` y
+  `generated.old` hasta la próxima actualización.
 
 ## Primera migración desde la API Express
 

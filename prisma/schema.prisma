@@ -323,6 +323,8 @@ model OnlineSnapshot {
   Id         Int      @id(map: "PK_OnlineSnapshot") @default(autoincrement())
   CapturedAt DateTime @default(now(), map: "DF_OnlineSnapshot_CapturedAt") @db.DateTime
   Accounts   Int
+  /// De esas, las que juegan con el cliente web (el server MU las ve con la IP del puente).
+  WebAccounts Int     @default(0, map: "DF_OnlineSnapshot_WebAccounts")
 
   @@index([CapturedAt], map: "IX_OnlineSnapshot_CapturedAt")
 }
@@ -614,4 +616,21 @@ model SupportTicketAttachment {
   Ticket      SupportTicket @relation(fields: [TicketId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_SupportTicketAttachment_Ticket")
 
   @@index([TicketId, MessageId], map: "IX_SupportTicketAttachment_Ticket")
+}
+
+/// Quién puede abrir el cliente 3D web (mucampana.com/play). Una sola fila (Id = 1).
+/// Mode: 'admins' (solo admins), 'list' (admins y las cuentas de PlayAccessAccount) o 'all' (cualquiera, con
+/// o sin sesión). Los admins entran siempre.
+model PlayAccessSetting {
+  Id        Int      @id(map: "PK_PlayAccessSetting")
+  Mode      String   @default("admins", map: "DF_PlayAccessSetting_Mode") @db.VarChar(10)
+  UpdatedAt DateTime @default(now(), map: "DF_PlayAccessSetting_UpdatedAt") @db.DateTime
+  UpdatedBy String?  @db.VarChar(10)
+}
+
+/// Cuentas habilitadas por un admin para el cliente 3D web (modo 'list').
+model PlayAccessAccount {
+  Account String   @id(map: "PK_PlayAccessAccount") @db.VarChar(10)
+  AddedAt DateTime @default(now(), map: "DF_PlayAccessAccount_AddedAt") @db.DateTime
+  AddedBy String   @db.VarChar(10)
 }

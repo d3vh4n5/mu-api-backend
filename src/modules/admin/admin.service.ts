@@ -28,6 +28,7 @@ import { UserService } from '../user/user.service';
 import { UNVERIFIED_BLOCK_CODE } from '../user/user.repository';
 import { BenefitsService } from '../benefits/benefits.service';
 import { serverNow } from '../benefits/server-clock';
+import { clientKind, webClientIps } from '../play/web-client';
 
 export type { AdminActor } from '../../common/audit/admin-audit';
 
@@ -249,13 +250,19 @@ export class AdminService {
     });
     const current = new Map(slots.map((s) => [s.Id, s.GameIDC]));
 
-    return stats.map((s) => ({
-      username: s.memb___id,
-      character: current.get(s.memb___id) ?? null,
-      server: s.ServerName,
-      ip: s.IP,
-      since: s.ConnectTM,
-    }));
+    const webIps = webClientIps();
+    return stats.map((s) => {
+      const client = clientKind(s.IP, webIps);
+      return {
+        username: s.memb___id,
+        character: current.get(s.memb___id) ?? null,
+        server: s.ServerName,
+        // Los del cliente web llegan todos con la IP del puente: no sirve mostrarla.
+        ip: client === 'web' ? null : s.IP,
+        client,
+        since: s.ConnectTM,
+      };
+    });
   }
 
   audit(limit = 50, target?: string) {

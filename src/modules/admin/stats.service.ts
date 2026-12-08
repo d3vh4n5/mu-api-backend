@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { classNameOf, MAX_LEVEL } from '../account/game-rules';
 import { UNVERIFIED_BLOCK_CODE } from '../user/user.repository';
 import { serverNow } from '../benefits/server-clock';
+import { webClientIps } from '../play/web-client';
 
 /** Cada cuánto se guarda la cantidad de cuentas conectadas. */
 export const SAMPLE_EVERY_MS = 5 * 60 * 1000;
@@ -27,7 +28,13 @@ export const RANGES: Record<OnlineRange, { span: number; bucket: number }> = {
   '90d': { span: 90 * DAY, bucket: 12 * HOUR },
 };
 
-export type OnlinePoint = { t: string; avg: number; max: number };
+export type OnlinePoint = {
+  t: string;
+  avg: number;
+  max: number;
+  webAvg: number;
+  webMax: number;
+};
 
 /**
  * Agrupa las muestras en tramos de `bucket` ms: promedio y máximo de cada
@@ -35,25 +42,28 @@ export type OnlinePoint = { t: string; avg: number; max: number };
  * muestra el hueco en vez de inventar un cero.
  */
 export function bucketSnapshots(
-  rows: { CapturedAt: Date; Accounts: number }[],
+  rows: { CapturedAt: Date; Accounts: number; WebAccounts?: number }[],
   bucket: number,
 ): OnlinePoint[] {
-  const groups = new Map<number, number[]>();
+  const groups = new Map<number, { all: number[]; web: number[] }>();
   for (const row of rows) {
     const key = Math.floor(row.CapturedAt.getTime() / bucket) * bucket;
-    const list = groups.get(key);
-    if (list) list.push(row.Accounts);
-    else groups.set(key, [row.Accounts]);
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { all: [], web: [] }));
+    g.all.push(row.Accounts);
+    g.web.push(row.WebAccounts ?? 0);
   }
+  const avg = (values: number[]) =>
+    Math.round((values.reduce((sum, v) => sum + v, 0) / values.length) * 10) /
+    10;
   return [...groups.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([key, values]) => ({
+    .map(([key, { all, web }]) => ({
       t: new Date(key).toISOString(),
-      avg:
-        Math.round(
-          (values.reduce((sum, v) => sum + v, 0) / values.length) * 10,
-        ) / 10,
-      max: Math.max(...values),
+      avg: avg(all),
+      max: Math.max(...all),
+      webAvg: avg(web),
+      webMax: Math.max(...web),
     }));
 }
 
@@ -106,9 +116,15 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
   /** Guarda cuántas cuentas hay conectadas ahora (y purga lo viejo cada tanto). */
   async sample() {
     try {
+      // WebAccounts: las conectadas por el puente del cliente web (ver play/web-client.ts).
+      const [all, web] = await Promise.all([
+        this.prisma.mEMB_STAT.count({ where: { ConnectStat: 1 } }),
+        this.prisma.mEMB_STAT.count({
+          where: { ConnectStat: 1, IP: { in: webClientIps() } },
+        }),
+      ]);
       await this.prisma.$executeRaw`
-        INSERT INTO [dbo].[OnlineSnapshot] ([Accounts])
-        SELECT COUNT(*) FROM [dbo].[MEMB_STAT] WHERE [ConnectStat] = 1`;
+        INSERT INTO [dbo].[OnlineSnapshot] ([Accounts], [WebAccounts]) VALUES (${all}, ${web})`;
       // Una vez por hora alcanza para la limpieza
       if (this.samples++ % 12 === 0) {
         await this.prisma.$executeRaw`
@@ -140,6 +156,7 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       byClass,
       resets,
       online,
+      onlineWeb,
       guilds,
       recentAccounts,
       peak24h,
@@ -169,6 +186,9 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
         _max: { ResetCount: true },
       }),
       this.prisma.mEMB_STAT.count({ where: { ConnectStat: 1 } }),
+      this.prisma.mEMB_STAT.count({
+        where: { ConnectStat: 1, IP: { in: webClientIps() } },
+      }),
       this.prisma.guild.count(),
       this.prisma.mEMB_INFO.findMany({
         where: { appl_days: { gte: ago(30 * DAY) } },
@@ -214,6 +234,8 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       },
       online: {
         now: online,
+        /** Conectadas con el cliente web (el resto, con el cliente normal). */
+        web: onlineWeb,
         peak24h: peak24h._max.Accounts ?? null,
         trackingSince: firstSnapshot?.CapturedAt ?? null,
       },
@@ -231,7 +253,7 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
     const now = await serverNow(this.prisma);
     const rows = await this.prisma.onlineSnapshot.findMany({
       where: { CapturedAt: { gte: new Date(now.getTime() - span) } },
-      select: { CapturedAt: true, Accounts: true },
+      select: { CapturedAt: true, Accounts: true, WebAccounts: true },
       orderBy: { CapturedAt: 'asc' },
     });
     return {

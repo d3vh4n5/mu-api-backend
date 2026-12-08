@@ -22,6 +22,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { LegalModule } from './modules/legal/legal.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { PlayModule } from './modules/play/play.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
 import { AppThrottlerGuard } from './common/security/app-throttler.guard';
@@ -62,6 +63,7 @@ const devOnlyModules =
     BenefitsModule,
     PaymentsModule,
     AnalyticsModule,
+    PlayModule,
     ...devOnlyModules,
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
