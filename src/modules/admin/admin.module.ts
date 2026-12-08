@@ -5,6 +5,7 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { UpdatesService } from './updates.service';
 import { StatsService } from './stats.service';
+import { AdminItemsService } from './items/admin-items.service';
 import { BenefitsCoreModule } from '../benefits/benefits-core.module';
 import { UserModule } from '../user/user.module';
 import { AnalyticsModule } from '../analytics/analytics.module';
@@ -12,6 +13,12 @@ import { AnalyticsModule } from '../analytics/analytics.module';
 @Module({
   imports: [AuthModule, BenefitsCoreModule, UserModule, AnalyticsModule],
   controllers: [AdminController],
-  providers: [AdminService, AdminGuard, UpdatesService, StatsService],
+  providers: [
+    AdminService,
+    AdminGuard,
+    UpdatesService,
+    StatsService,
+    AdminItemsService,
+  ],
 })
 export class AdminModule {}

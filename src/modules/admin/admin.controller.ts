@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
 import { AdminActor, AdminService } from './admin.service';
 import { UpdatesService } from './updates.service';
+import { AdminItemsService } from './items/admin-items.service';
 import { StatsService } from './stats.service';
 import { WebStatsService } from '../analytics/web-stats.service';
 import { WebStatsQueryDto } from '../analytics/dto/track-event.dto';
@@ -46,6 +47,7 @@ export class AdminController {
     private readonly updatesService: UpdatesService,
     private readonly statsService: StatsService,
     private readonly webStats: WebStatsService,
+    private readonly items: AdminItemsService,
   ) {}
 
   /** Launcher, updater y manifest publicados en /downloads (solo lectura). */
@@ -146,6 +148,12 @@ export class AdminController {
   @Get('characters/:name')
   characterDetail(@Param('name') name: string) {
     return this.adminService.characterDetail(name);
+  }
+
+  /** Equipo, inventario, tienda personal y baúles, con alertas de ítems trucheados (solo lectura). */
+  @Get('characters/:name/items')
+  characterItems(@Param('name') name: string) {
+    return this.items.characterItems(name);
   }
 
   @Post('characters/:name/edit')
