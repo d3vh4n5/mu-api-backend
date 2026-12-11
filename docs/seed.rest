@@ -3,6 +3,7 @@
 
 ### Seed (SOLO desarrollo)
 # ⚠️ BORRA MEMB_INFO, Character y AccountCharacter y carga prisma/seed-data.
-# Con NODE_ENV distinto de development la ruta no existe: debe responder 404.
+# Deshabilitado (comentado en app.module.ts): debe responder 404. Para usarlo hay
+# que descomentarlo y usar NODE_ENV=development.
 GET {{baseUrl}}/seed
 x-api-key: {{apiKey}}

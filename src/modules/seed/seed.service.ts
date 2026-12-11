@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { readFile } from 'fs/promises';
@@ -78,6 +78,13 @@ export class SeedService {
   }
 
   async execute() {
+    // Borra datos: nunca fuera de desarrollo, aunque el módulo esté registrado.
+    if (process.env.NODE_ENV !== 'development') {
+      throw new ForbiddenException(
+        'Seed can only be executed in development mode',
+      );
+    }
+
     this.logger.log('Iniciando seed...');
 
     const membInfo = (await this.loadJson<SeedRecord[]>('memb-info.json')).map(

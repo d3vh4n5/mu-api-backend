@@ -4,8 +4,8 @@ import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 
 /**
  * ⚠️ Borra MEMB_INFO, Character y AccountCharacter y carga prisma/seed-data.
- * El módulo solo se registra con NODE_ENV=development (ver app.module.ts);
- * el chequeo de acá es una segunda barrera.
+ * El módulo está deshabilitado (comentado en app.module.ts). Además, acá y en
+ * el servicio se exige NODE_ENV=development.
  */
 @Controller('seed')
 @UseGuards(ApiKeyGuard)
