@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ServerResetDto } from './dto/server-reset.dto';
 
@@ -7,6 +11,13 @@ export class ServerResetService {
   constructor(private readonly prisma: PrismaService) {}
 
   async reset(options: ServerResetDto) {
+    // Borra datos: nunca fuera de desarrollo, aunque el módulo esté registrado.
+    if (process.env.NODE_ENV !== 'development') {
+      throw new ForbiddenException(
+        'Server reset can only be executed in development mode',
+      );
+    }
+
     const resetCharacters = options.resetCharacters ?? true;
     const resetMembInfo = options.resetMembInfo ?? false;
     const resetWarehouses = options.resetWarehouses ?? true;
@@ -47,6 +58,7 @@ export class ServerResetService {
       if (resetWarehouses) {
         await transaction.$executeRawUnsafe('DELETE FROM [dbo].[warehouse]');
         await transaction.$executeRawUnsafe('DELETE FROM [dbo].[ExtWarehouse]');
+        await transaction.$executeRawUnsafe('DELETE FROM [dbo].[JewelBank]');
       }
 
       if (resetRankings) {

@@ -65,6 +65,8 @@ BEGIN TRY
         DELETE FROM [dbo].[AccountCharacter] WHERE [Id] = @New;
         DELETE FROM [dbo].[warehouse]        WHERE [AccountID] = @New;
         DELETE FROM [dbo].[ExtWarehouse]     WHERE [AccountID] = @New;
+        IF OBJECT_ID('dbo.JewelBank', 'U') IS NOT NULL
+            DELETE FROM [dbo].[JewelBank] WHERE [Account] = @New;
     END
 
     -- ---------- Cuenta ----------
@@ -81,6 +83,10 @@ BEGIN TRY
     UPDATE [dbo].[Character]    SET [AccountID] = @New WHERE [AccountID] = @Old;
     UPDATE [dbo].[warehouse]    SET [AccountID] = @New WHERE [AccountID] = @Old;
     UPDATE [dbo].[ExtWarehouse] SET [AccountID] = @New WHERE [AccountID] = @Old;
+
+    -- Banco de joyas (migración 17)
+    IF OBJECT_ID('dbo.JewelBank', 'U') IS NOT NULL
+        UPDATE [dbo].[JewelBank] SET [Account] = @New WHERE [Account] = @Old;
 
     -- ---------- Eventos / resets ----------
     UPDATE [dbo].[ResetData]         SET [Account] = @New WHERE [Account] = @Old;

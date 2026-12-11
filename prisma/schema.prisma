@@ -634,3 +634,15 @@ model PlayAccessAccount {
   AddedAt DateTime @default(now(), map: "DF_PlayAccessAccount_AddedAt") @db.DateTime
   AddedBy String   @db.VarChar(10)
 }
+
+/// Banco de joyas del juego (/pack y /unpack). Lo escribe el GameServer con
+/// el procedimiento JewelBank_Move (migración 17_jewel_bank).
+model JewelBank {
+  Account   String   @db.VarChar(10)
+  /// bless | soul | life | chaos | creation
+  Jewel     String   @db.VarChar(10)
+  Amount    Int      @default(0, map: "DF_JewelBank_Amount")
+  UpdatedAt DateTime @default(dbgenerated("getdate()"), map: "DF_JewelBank_UpdatedAt") @db.DateTime
+
+  @@id([Account, Jewel], map: "PK_JewelBank")
+}

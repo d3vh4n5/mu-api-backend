@@ -101,6 +101,10 @@ BEGIN TRY
     DELETE FROM [dbo].[warehouse]         WHERE [AccountID] = @Account;
     DELETE FROM [dbo].[ExtWarehouse]      WHERE [AccountID] = @Account;
 
+    -- Banco de joyas (migración 17)
+    IF OBJECT_ID('dbo.JewelBank', 'U') IS NOT NULL
+        DELETE FROM [dbo].[JewelBank] WHERE [Account] = @Account;
+
     -- ---------- Perfil web (migración 8) ----------
     -- Se borran los datos personales (celular, país) y el historial de
     -- consentimiento: con la cuenta borrada ya no hay a quién escribirle.
