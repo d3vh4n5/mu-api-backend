@@ -14,6 +14,7 @@ import {
   LORENCIA_SPAWN,
   LevelRules,
   PK_NORMAL_LEVEL,
+  pkClearCost,
   RESET_START_LEVEL,
   baseClassOf,
   classNameOf,
@@ -246,9 +247,11 @@ export class AccountService {
     if ((character.PkLevel ?? PK_NORMAL_LEVEL) <= PK_NORMAL_LEVEL) {
       throw new BadRequestException(`${character.Name} no tiene estado PK`);
     }
-    if ((character.Money ?? 0) < rules.pkClearMoney) {
+    const pkCount = character.PkCount ?? 0;
+    const cost = pkClearCost(rules, pkCount);
+    if ((character.Money ?? 0) < cost) {
       throw new BadRequestException(
-        `Necesitás ${rules.pkClearMoney.toLocaleString('es-AR')} de zen en el personaje`,
+        `Necesitás ${cost.toLocaleString('es-AR')} de zen en el personaje`,
       );
     }
 
@@ -257,13 +260,15 @@ export class AccountService {
         Name: character.Name,
         AccountID: username,
         PkLevel: { gt: PK_NORMAL_LEVEL },
-        Money: { gte: rules.pkClearMoney },
+        // si mató a alguien mientras tanto, el precio ya no es el mismo
+        PkCount: character.PkCount,
+        Money: { gte: cost },
       },
       data: {
         PkLevel: PK_NORMAL_LEVEL,
         PkCount: 0,
         PkTime: 0,
-        Money: { decrement: rules.pkClearMoney },
+        Money: { decrement: cost },
       },
     });
     this.assertUpdated(result.count);
@@ -398,6 +403,7 @@ export class AccountService {
         level: pkLevel,
         count: c.PkCount ?? 0,
         isPk: pkLevel > PK_NORMAL_LEVEL,
+        clearCost: pkClearCost(rules, c.PkCount),
       },
       map: {
         id: c.MapNumber ?? 0,

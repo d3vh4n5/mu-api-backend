@@ -4,6 +4,7 @@ import {
   computeResetPoints,
   effectiveAccountLevel,
   mapNameOf,
+  pkClearCost,
   rulesFor,
 } from './game-rules';
 
@@ -60,16 +61,23 @@ describe('game-rules', () => {
   it('rulesFor usa los valores del servidor por nivel de cuenta', () => {
     expect(rulesFor(0)).toMatchObject({
       resetLevel: 400,
-      resetMoney: 5_000_000,
+      resetMoney: 25_000_000,
       resetPoint: 400,
-      pkClearMoney: 5_000_000,
+      pkClearMoney: 10_000_000,
     });
     expect(rulesFor(2)).toMatchObject({
       resetLevel: 370,
-      resetMoney: 3_000_000,
+      resetMoney: 15_000_000,
       resetPoint: 800,
-      pkClearMoney: 1_500_000,
+      pkClearMoney: 3_000_000,
     });
+  });
+
+  it('pkClearCost cobra por cada muerte acumulada', () => {
+    expect(pkClearCost(rulesFor(0), 10)).toBe(100_000_000);
+    expect(pkClearCost(rulesFor(2), 3)).toBe(9_000_000);
+    expect(pkClearCost(rulesFor(1), 0)).toBe(0);
+    expect(pkClearCost(rulesFor(1), null)).toBe(0);
   });
 
   it('el VIP 3 (acceso al cliente web) tiene los mismos beneficios que el VIP 2', () => {

@@ -28,11 +28,12 @@ export const CLASS_CODES = {
  */
 export const LEVEL_RULES = {
   resetLevel: [400, 390, 370, 370],
-  resetMoney: [5_000_000, 4_000_000, 3_000_000, 3_000_000],
+  resetMoney: [25_000_000, 20_000_000, 15_000_000, 15_000_000],
   resetPoint: [400, 500, 800, 800],
   resetCount: [1, 1, 1, 1],
   resetLimit: [300, 300, 300, 300],
-  pkClearMoney: [5_000_000, 3_000_000, 1_500_000, 1_500_000],
+  /** Por cada muerte acumulada (CommandPKClearType = 1): ver pkClearCost. */
+  pkClearMoney: [10_000_000, 6_000_000, 3_000_000, 3_000_000],
   maxStatPoint: [32767, 32767, 32767, 32767],
 } as const;
 
@@ -164,6 +165,17 @@ export function rulesFor(level: AccountLevel) {
 }
 
 export type LevelRules = ReturnType<typeof rulesFor>;
+
+/**
+ * Costo de /pkclear con CommandPKClearType = 1: precio por muerte * PkCount,
+ * igual que CCommandManager::CommandPKClear.
+ */
+export function pkClearCost(
+  rules: LevelRules,
+  pkCount: number | null | undefined,
+) {
+  return rules.pkClearMoney * Math.max(0, pkCount ?? 0);
+}
 
 /**
  * Puntos libres tras un reset con CommandResetType = 1 (borra stats):
