@@ -561,10 +561,10 @@ export class NewsInteractionsService {
         minAccountAgeDays: poll.MinAccountAgeDays,
         minResets: poll.MinResets,
         minOnlineHours: poll.MinOnlineHours,
-        accountCreatedBefore:
-          poll.MinAccountAgeDays > 0
-            ? accountCutoff(publishedAt, poll.MinAccountAgeDays).toISOString()
-            : null,
+        accountCreatedBefore: accountCutoff(
+          publishedAt,
+          poll.MinAccountAgeDays,
+        ).toISOString(),
       },
       myVote: mine?.OptionId ?? null,
       eligibility: info ? this.eligibility(news, info) : null,

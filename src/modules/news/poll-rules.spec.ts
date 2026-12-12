@@ -63,6 +63,19 @@ describe('poll-rules', () => {
       });
     });
 
+    it('con antigüedad 0, una cuenta creada después de publicar no vota', () => {
+      expect(
+        checkEligibility(
+          noReqs,
+          published,
+          voter({ createdAt: new Date('2026-12-12T16:00:00Z') }),
+        ),
+      ).toEqual({
+        ok: false,
+        reason: 'Tu cuenta tiene que haberse creado antes del 12/12/2026',
+      });
+    });
+
     it('sin fecha de creación puede votar si no se pide antigüedad', () => {
       expect(
         checkEligibility(noReqs, published, voter({ createdAt: null })),

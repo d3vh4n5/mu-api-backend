@@ -60,13 +60,15 @@ export function checkEligibility(
   publishedAt: Date,
   voter: VoterProfile,
 ): Eligibility {
-  if (req.minAccountAgeDays > 0) {
-    if (!voter.createdAt) {
+  // Aun con 0 días, una cuenta creada después de publicar no vota
+  if (!voter.createdAt) {
+    if (req.minAccountAgeDays > 0) {
       return {
         ok: false,
         reason: 'No pudimos verificar la antigüedad de tu cuenta',
       };
     }
+  } else {
     const cutoff = accountCutoff(publishedAt, req.minAccountAgeDays);
     if (voter.createdAt > cutoff) {
       return {

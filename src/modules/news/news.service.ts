@@ -240,20 +240,19 @@ export class NewsService {
     if (!current) {
       return { create: { ...settings, Options: { create: options } } };
     }
+    const same =
+      current.Options.length === options.length &&
+      current.Options.every((o, i) => o.Label === options[i].Label);
+    // Mismas opciones: no se recrean, así los ids de páginas ya abiertas siguen valiendo
+    if (same) return { update: settings };
     if (!hasVotes) {
       return {
         update: { ...settings, Options: { deleteMany: {}, create: options } },
       };
     }
-    const same =
-      current.Options.length === options.length &&
-      current.Options.every((o, i) => o.Label === options[i].Label);
-    if (!same) {
-      throw new BadRequestException(
-        'La votación ya tiene votos: no se pueden cambiar las opciones',
-      );
-    }
-    return { update: settings };
+    throw new BadRequestException(
+      'La votación ya tiene votos: no se pueden cambiar las opciones',
+    );
   }
 
   private pollSettings(poll: NewsPollDto) {

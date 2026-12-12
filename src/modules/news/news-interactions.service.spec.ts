@@ -246,6 +246,14 @@ describe('NewsInteractionsService', () => {
       );
     });
 
+    it('con antigüedad 0 informa igual el corte (la publicación)', async () => {
+      const { service } = setup(pollNews({}, { MinAccountAgeDays: 0 }));
+      const state = await service.get(1, null);
+      expect(state.poll!.requirements.accountCreatedBefore).toBe(
+        PUBLISHED.toISOString(),
+      );
+    });
+
     it('sin sesión no hay elegibilidad ni voto propio', async () => {
       const { service } = setup(pollNews());
       const state = await service.get(1, null);

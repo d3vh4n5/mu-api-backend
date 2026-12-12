@@ -335,6 +335,22 @@ describe('NewsService: votaciones y casillas', () => {
     expect(update.Options).toBeUndefined();
   });
 
+  it('sin votos y con las mismas opciones no las recrea (sus ids siguen valiendo)', async () => {
+    const { prisma, service } = setup();
+    prisma.news.findUnique.mockResolvedValue(pollRow(0));
+    await service.update(
+      actor,
+      1,
+      dto({ category: 'votacion', poll: pollDto(['Sí', ' No ']) }),
+    );
+    const update = pollWrite(prisma.news.update).update as Record<
+      string,
+      unknown
+    >;
+    expect(update.Options).toBeUndefined();
+    expect(update.MinAccountAgeDays).toBe(7);
+  });
+
   it('sin votos reemplaza las opciones', async () => {
     const { prisma, service } = setup();
     prisma.news.findUnique.mockResolvedValue(pollRow(0));
