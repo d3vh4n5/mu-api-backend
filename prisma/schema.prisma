@@ -646,3 +646,12 @@ model JewelBank {
 
   @@id([Account, Jewel], map: "PK_JewelBank")
 }
+
+/// Hasta dónde leyó la API el LOG\COMMAND_LOG de cada GameServer
+/// (GameCommandLogService). Archivo del día (YYYY-MM-DD) y byte leído.
+model GameCommandLogCursor {
+  Server    String   @id(map: "PK_GameCommandLogCursor") @db.VarChar(20)
+  FileDate  String   @db.Char(10)
+  Offset    BigInt   @default(0, map: "DF_GameCommandLogCursor_Offset")
+  UpdatedAt DateTime @default(now(), map: "DF_GameCommandLogCursor_UpdatedAt") @db.DateTime
+}

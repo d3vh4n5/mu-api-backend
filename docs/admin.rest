@@ -29,7 +29,9 @@ Authorization: Bearer {{adminLogin.response.body.$.access_token}}
 x-api-key: {{apiKey}}
 
 ### Auditoría (opcional: &target=pepe)
-GET {{baseUrl}}/admin/audit?limit=50
+# Filtros opcionales: source=web|game, who=<cuenta o personaje>, from/to (ISO 8601, to exclusive), offset.
+# Devuelve { items, total }.
+GET {{baseUrl}}/admin/audit?limit=50&offset=0&source=game&who=Bullseye&from=2026-12-01T03:00:00.000Z
 Authorization: Bearer {{adminLogin.response.body.$.access_token}}
 x-api-key: {{apiKey}}
 

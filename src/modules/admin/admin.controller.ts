@@ -68,7 +68,12 @@ export class AdminController {
 
   @Get('audit')
   audit(@Query() query: AuditQueryDto) {
-    return this.adminService.audit(Number(query.limit ?? 50), query.target);
+    const { limit, offset, ...filters } = query;
+    return this.adminService.audit(
+      filters,
+      Number(limit ?? 50),
+      Number(offset ?? 0),
+    );
   }
 
   @Get('vips')

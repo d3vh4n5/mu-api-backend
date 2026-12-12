@@ -16,6 +16,7 @@ import {
   MAX_LEVEL,
   MAX_MONEY,
 } from '../account/game-rules';
+import type { AuditFilters } from './dto/admin.dto';
 import { EditCharacterDto, SetVipDto } from './dto/admin.dto';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import {
@@ -265,12 +266,21 @@ export class AdminService {
     });
   }
 
-  audit(limit = 50, target?: string) {
-    return this.prisma.adminAuditLog.findMany({
-      where: target ? { Target: target } : undefined,
-      orderBy: { Id: 'desc' },
-      take: Math.min(Math.max(limit, 1), 200),
-    });
+  /** Auditoría filtrada y paginada, de lo más nuevo a lo más viejo. */
+  async audit(filters: AuditFilters = {}, limit = 50, offset = 0) {
+    const where = auditWhere(filters);
+    // Los comandos del juego (Action 'game.*') se importan del log con su hora
+    // original y llegan tarde: ordenar por fecha, no por Id.
+    const [items, total] = await Promise.all([
+      this.prisma.adminAuditLog.findMany({
+        where,
+        orderBy: [{ CreatedAt: 'desc' }, { Id: 'desc' }],
+        skip: Math.max(offset, 0),
+        take: Math.min(Math.max(limit, 1), 200),
+      }),
+      this.prisma.adminAuditLog.count({ where }),
+    ]);
+    return { items, total };
   }
 
   // ---------------------------------------------------------------- cuentas
@@ -717,7 +727,7 @@ export class AdminService {
     });
     return this.prisma.adminAuditLog.findMany({
       where: { Target: { in: [username, ...characters.map((c) => c.Name)] } },
-      orderBy: { Id: 'desc' },
+      orderBy: [{ CreatedAt: 'desc' }, { Id: 'desc' }],
       take: 30,
     });
   }
@@ -737,4 +747,32 @@ export class AdminService {
     if (code === CHARACTER_GM || code === 8) return 'gm';
     return 'normal';
   }
+}
+
+/** Filtros de la auditoría → where de Prisma. */
+export function auditWhere(f: AuditFilters): Prisma.AdminAuditLogWhereInput {
+  const and: Prisma.AdminAuditLogWhereInput[] = [];
+  const game = { Action: { startsWith: 'game.' } };
+  if (f.source === 'game') and.push(game);
+  if (f.source === 'web') and.push({ NOT: game });
+  if (f.target) and.push({ Target: f.target });
+  if (f.who) {
+    and.push({
+      OR: [
+        { AdminUser: f.who },
+        { Target: f.who },
+        // Personaje del GM en los comandos del juego (ver GameCommandLogService)
+        { Details: { contains: `"character":${JSON.stringify(f.who)}` } },
+      ],
+    });
+  }
+  if (f.from || f.to) {
+    and.push({
+      CreatedAt: {
+        ...(f.from ? { gte: new Date(f.from) } : {}),
+        ...(f.to ? { lt: new Date(f.to) } : {}),
+      },
+    });
+  }
+  return and.length ? { AND: and } : {};
 }

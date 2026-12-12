@@ -2,9 +2,11 @@ import { Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   Length,
+  Matches,
   Max,
   Min,
 } from 'class-validator';
@@ -140,7 +142,38 @@ export class AuditQueryDto {
   limit?: number;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+
+  @IsOptional()
   @IsString()
   @Length(1, 50)
   target?: string;
+
+  /** web = acciones del panel; game = comandos de GM leídos del log del juego */
+  @IsOptional()
+  @IsIn(['web', 'game'], { message: 'Origen inválido' })
+  source?: 'web' | 'game';
+
+  /**
+   * Cuenta o personaje, exacto: el admin que actuó, el objetivo o el
+   * personaje del GM en los comandos del juego.
+   */
+  @IsOptional()
+  @Matches(/^[^[\]%"\\]{1,10}$/, { message: 'Cuenta o personaje inválido' })
+  who?: string;
+
+  /** Desde (inclusive), instante ISO 8601 */
+  @IsOptional()
+  @IsISO8601({}, { message: 'Fecha desde inválida' })
+  from?: string;
+
+  /** Hasta (exclusive), instante ISO 8601 */
+  @IsOptional()
+  @IsISO8601({}, { message: 'Fecha hasta inválida' })
+  to?: string;
 }
+
+export type AuditFilters = Omit<AuditQueryDto, 'limit' | 'offset'>;
