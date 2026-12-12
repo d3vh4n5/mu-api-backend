@@ -1,5 +1,8 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -12,6 +15,7 @@ import {
   Min,
   ValidateBy,
   ValidateIf,
+  ValidateNested,
   type ValidationOptions,
 } from 'class-validator';
 import { NEWS_IMAGE_NAME } from '../news-images';
@@ -36,11 +40,59 @@ function IsNewsImageUrl(options?: ValidationOptions) {
   );
 }
 
-export const NEWS_CATEGORIES = ['novedad', 'evento', 'mantenimiento'] as const;
+export const NEWS_CATEGORIES = [
+  'novedad',
+  'evento',
+  'mantenimiento',
+  'votacion',
+] as const;
 export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+const trimEach = ({ value }: { value: unknown }) =>
+  Array.isArray(value)
+    ? (value as unknown[]).map((item) =>
+        typeof item === 'string' ? item.trim() : item,
+      )
+    : value;
+
+/** Opciones y requisitos de una noticia de categoría 'votacion'. */
+export class NewsPollDto {
+  @Transform(trimEach)
+  @IsArray()
+  @ArrayMinSize(2, { message: 'La votación necesita al menos 2 opciones' })
+  @ArrayMaxSize(6, { message: 'La votación admite hasta 6 opciones' })
+  @IsString({ each: true })
+  @Length(1, 80, {
+    each: true,
+    message: 'Cada opción debe tener entre 1 y 80 caracteres',
+  })
+  options: string[];
+
+  /** Cierre (ISO). Sin fecha queda abierta hasta que el staff la cierre. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsISO8601({}, { message: 'Fecha de cierre inválida' })
+  closesAt?: string | null;
+
+  /** La cuenta tiene que existir N días antes de la publicación. */
+  @IsInt()
+  @Min(0)
+  @Max(365, { message: 'La antigüedad admite hasta 365 días' })
+  minAccountAgeDays: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  minResets: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  minOnlineHours: number;
+}
 
 /** Alta de noticia (también la base de la edición). */
 export class CreateNewsDto {
@@ -80,6 +132,21 @@ export class CreateNewsDto {
 
   @IsBoolean()
   pinned: boolean;
+
+  /** Ausente = apagado. */
+  @IsOptional()
+  @IsBoolean()
+  allowReactions?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  allowComments?: boolean;
+
+  /** Obligatorio con la categoría 'votacion' (lo controla el servicio). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NewsPollDto)
+  poll?: NewsPollDto;
 
   /** Fecha visible (ISO). Sin fecha, al publicar se usa el momento actual. */
   @IsOptional()

@@ -1,10 +1,19 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdminActor, writeAdminAudit } from '../../common/audit/admin-audit';
-import type { News } from '../../../generated/prisma/client.js';
+import type {
+  News,
+  NewsPoll,
+  NewsPollOption,
+} from '../../../generated/prisma/client.js';
 import {
   CreateNewsDto,
   NewsImageUploadDto,
+  NewsPollDto,
   UpdateNewsDto,
 } from './dto/news.dto';
 import { parseNewsImage, storeNewsImage } from './news-images';
@@ -19,6 +28,24 @@ export type PublicNews = {
   imageUrl: string | null;
   pinned: boolean;
   publishedAt: string;
+  allowReactions: boolean;
+  allowComments: boolean;
+};
+
+/** Encuesta con sus opciones y la cantidad de votos (anulados incluidos). */
+type PollWithCount = NewsPoll & {
+  Options: NewsPollOption[];
+  _count: { Votes: number };
+};
+type NewsWithPoll = News & { Poll?: PollWithCount | null };
+
+const WITH_POLL = {
+  Poll: {
+    include: {
+      Options: { orderBy: { Position: 'asc' as const } },
+      _count: { select: { Votes: true } },
+    },
+  },
 };
 
 const SUMMARY_FALLBACK_LENGTH = 180;
@@ -112,6 +139,7 @@ export class NewsService {
     const rows = await this.prisma.news.findMany({
       orderBy: [{ Pinned: 'desc' }, { PublishedAt: 'desc' }, { Id: 'desc' }],
       take: 200,
+      include: WITH_POLL,
     });
     return rows.map((row) => this.toAdmin(row));
   }
@@ -121,11 +149,14 @@ export class NewsService {
   }
 
   async create(actor: AdminActor, dto: CreateNewsDto) {
+    const poll = this.pollWrite(dto, null);
     const row = await this.prisma.news.create({
       data: {
         ...this.toData(dto, null),
         CreatedBy: actor.username.slice(0, 10),
+        ...(poll ? { Poll: poll } : {}),
       },
+      include: WITH_POLL,
     });
     await this.audit(actor, 'news.create', row);
     return this.toAdmin(row);
@@ -133,13 +164,16 @@ export class NewsService {
 
   async update(actor: AdminActor, id: number, dto: UpdateNewsDto) {
     const current = await this.findOrFail(id);
+    const poll = this.pollWrite(dto, current.Poll ?? null);
     const row = await this.prisma.news.update({
       where: { Id: id },
       data: {
         ...this.toData(dto, current),
         UpdatedAt: new Date(),
         UpdatedBy: actor.username.slice(0, 10),
+        ...(poll ? { Poll: poll } : {}),
       },
+      include: WITH_POLL,
     });
     await this.audit(actor, 'news.update', row);
     return this.toAdmin(row);
@@ -170,10 +204,65 @@ export class NewsService {
 
   // -------------------------------------------------------------- helpers
 
-  private async findOrFail(id: number) {
-    const row = await this.prisma.news.findUnique({ where: { Id: id } });
+  private async findOrFail(id: number): Promise<NewsWithPoll> {
+    const row = await this.prisma.news.findUnique({
+      where: { Id: id },
+      include: WITH_POLL,
+    });
     if (!row) throw new NotFoundException('Noticia no encontrada');
     return row;
+  }
+
+  /**
+   * Escritura anidada de la encuesta según la categoría. Con votos, las
+   * opciones y la categoría quedan fijas (cambiarlas alteraría el resultado).
+   */
+  private pollWrite(dto: CreateNewsDto, current: PollWithCount | null) {
+    const hasVotes = (current?._count.Votes ?? 0) > 0;
+    if (dto.category !== 'votacion') {
+      if (!current) return null;
+      if (hasVotes) {
+        throw new BadRequestException(
+          'La votación ya tiene votos: no se puede cambiar la categoría',
+        );
+      }
+      return { delete: true } as const;
+    }
+
+    if (!dto.poll) {
+      throw new BadRequestException('Cargá las opciones de la votación');
+    }
+    const settings = this.pollSettings(dto.poll);
+    const options = dto.poll.options.map((label, i) => ({
+      Position: i,
+      Label: label.trim(),
+    }));
+    if (!current) {
+      return { create: { ...settings, Options: { create: options } } };
+    }
+    if (!hasVotes) {
+      return {
+        update: { ...settings, Options: { deleteMany: {}, create: options } },
+      };
+    }
+    const same =
+      current.Options.length === options.length &&
+      current.Options.every((o, i) => o.Label === options[i].Label);
+    if (!same) {
+      throw new BadRequestException(
+        'La votación ya tiene votos: no se pueden cambiar las opciones',
+      );
+    }
+    return { update: settings };
+  }
+
+  private pollSettings(poll: NewsPollDto) {
+    return {
+      ClosesAt: poll.closesAt ? new Date(poll.closesAt) : null,
+      MinAccountAgeDays: poll.minAccountAgeDays,
+      MinResets: poll.minResets,
+      MinOnlineHours: poll.minOnlineHours,
+    };
   }
 
   /**
@@ -196,6 +285,8 @@ export class NewsService {
       Published: dto.published,
       Pinned: dto.pinned,
       PublishedAt: publishedAt,
+      AllowReactions: dto.allowReactions === true,
+      AllowComments: dto.allowComments === true,
     };
   }
 
@@ -232,10 +323,13 @@ export class NewsService {
       imageUrl: row.ImageUrl,
       pinned: row.Pinned,
       publishedAt: (row.PublishedAt ?? row.CreatedAt).toISOString(),
+      allowReactions: row.AllowReactions,
+      allowComments: row.AllowComments,
     };
   }
 
-  private toAdmin(row: News) {
+  private toAdmin(row: NewsWithPoll) {
+    const poll = row.Poll ?? null;
     return {
       id: row.Id,
       title: row.Title,
@@ -252,6 +346,17 @@ export class NewsService {
       createdBy: row.CreatedBy,
       updatedAt: row.UpdatedAt.toISOString(),
       updatedBy: row.UpdatedBy,
+      allowReactions: row.AllowReactions,
+      allowComments: row.AllowComments,
+      poll: poll && {
+        options: poll.Options.map((o) => ({ id: o.Id, label: o.Label })),
+        closesAt: poll.ClosesAt?.toISOString() ?? null,
+        minAccountAgeDays: poll.MinAccountAgeDays,
+        minResets: poll.MinResets,
+        minOnlineHours: poll.MinOnlineHours,
+        votes: poll._count.Votes,
+        locked: poll._count.Votes > 0,
+      },
     };
   }
 }
