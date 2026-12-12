@@ -71,7 +71,13 @@ function setup(newsRow: Row | null = news()) {
     },
     newsPollVote: {
       findMany: jest.fn(() => Promise.resolve([] as Row[])),
+      findFirst: jest.fn(() => Promise.resolve(null as Row | null)),
       create: jest.fn(() => Promise.resolve({})),
+      update: jest.fn(() => Promise.resolve({})),
+    },
+    newsPoll: {
+      findUnique: jest.fn(() => Promise.resolve(null as Row | null)),
+      update: jest.fn(() => Promise.resolve({})),
     },
     mEMB_INFO: {
       findFirst: jest.fn(() =>
@@ -462,5 +468,115 @@ describe('NewsInteractionsService', () => {
         { name: 'Chico', resets: 1 },
       ],
     });
+  });
+});
+
+describe('NewsInteractionsService: panel de votos', () => {
+  const actor = { username: 'admin', ip: '2.2.2.2' };
+
+  function adminPollRow(votes: Row[]): Row {
+    return {
+      NewsId: 1,
+      ClosesAt: null,
+      Options: [
+        { Id: 10, Position: 0, Label: 'Sí' },
+        { Id: 11, Position: 1, Label: 'No' },
+      ],
+      Votes: votes,
+    };
+  }
+
+  const vote = (Id: number, overrides: Row = {}): Row => ({
+    Id,
+    Account: `acc${Id}`,
+    OptionId: 10,
+    CreatedAt: new Date('2026-12-03T00:00:00Z'),
+    WebIp: `w${Id}`,
+    GameIp: null,
+    Annulled: false,
+    AnnulledBy: null,
+    AnnulledAt: null,
+    ...overrides,
+  });
+
+  it('una noticia sin votación da 404', async () => {
+    const { service } = setup();
+    await expect(service.adminPoll(1)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('muestra conteo, anulados, IPs y marca los que comparten IP', async () => {
+    const { prisma, service } = setup();
+    prisma.newsPoll.findUnique.mockResolvedValue(
+      adminPollRow([
+        vote(1, { WebIp: 'same' }),
+        vote(2, { WebIp: 'same', OptionId: 11 }),
+        vote(3, { Annulled: true, AnnulledBy: 'admin' }),
+      ]),
+    );
+    const poll = await service.adminPoll(1);
+    expect(poll.total).toBe(2);
+    expect(poll.annulled).toBe(1);
+    expect(poll.counts).toEqual([
+      { optionId: 10, label: 'Sí', votes: 1 },
+      { optionId: 11, label: 'No', votes: 1 },
+    ]);
+    expect(poll.votes.map((v) => [v.id, v.suspicious])).toEqual([
+      [1, true],
+      [2, true],
+      [3, false],
+    ]);
+    expect(poll.votes[1]).toMatchObject({
+      account: 'acc2',
+      optionLabel: 'No',
+      webIp: 'same',
+      gameIp: null,
+    });
+  });
+
+  it('anular y restaurar quedan auditados', async () => {
+    const { prisma, service } = setup();
+    prisma.newsPoll.findUnique.mockResolvedValue(adminPollRow([vote(1)]));
+    prisma.newsPollVote.findFirst.mockResolvedValue(vote(1));
+    await service.setAnnulled(actor, 1, 1, true);
+    expect(argOf(prisma.newsPollVote.update).data).toMatchObject({
+      Annulled: true,
+      AnnulledBy: 'admin',
+    });
+    await service.setAnnulled(actor, 1, 1, false);
+    expect(argOf(prisma.newsPollVote.update, 1).data).toMatchObject({
+      Annulled: false,
+      AnnulledBy: null,
+      AnnulledAt: null,
+    });
+    const actions = prisma.adminAuditLog.create.mock.calls.map(
+      (c) => (c as unknown as [Args])[0].data!.Action,
+    );
+    expect(actions).toEqual(['news.poll.annul', 'news.poll.restore']);
+  });
+
+  it('un voto de otra noticia da 404', async () => {
+    const { prisma, service } = setup();
+    prisma.newsPoll.findUnique.mockResolvedValue(adminPollRow([]));
+    await expect(
+      service.setAnnulled(actor, 1, 99, true),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(argOf(prisma.newsPollVote.findFirst).where).toEqual({
+      Id: 99,
+      NewsId: 1,
+    });
+  });
+
+  it('cerrar pone la fecha de cierre en ahora y queda auditado', async () => {
+    const { prisma, service } = setup();
+    prisma.newsPoll.findUnique.mockResolvedValue(adminPollRow([]));
+    const before = Date.now();
+    await service.closePoll(actor, 1);
+    const closesAt = argOf(prisma.newsPoll.update).data!.ClosesAt as Date;
+    expect(closesAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(argOf(prisma.adminAuditLog.create).data!.Action).toBe(
+      'news.poll.close',
+    );
   });
 });

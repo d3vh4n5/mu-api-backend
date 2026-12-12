@@ -5,6 +5,7 @@ import { AdminNewsController, NewsController } from './news.controller';
 import { NewsService } from './news.service';
 import {
   AccountNewsController,
+  AdminNewsPollController,
   NewsInteractionsController,
 } from './news-interactions.controller';
 import { NewsInteractionsService } from './news-interactions.service';
@@ -16,6 +17,7 @@ import { NewsInteractionsService } from './news-interactions.service';
     AdminNewsController,
     NewsInteractionsController,
     AccountNewsController,
+    AdminNewsPollController,
   ],
   providers: [NewsService, NewsInteractionsService, AdminGuard],
   exports: [NewsService],

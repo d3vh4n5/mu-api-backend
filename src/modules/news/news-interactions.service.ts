@@ -13,7 +13,10 @@ import type {
   NewsPoll,
   NewsPollOption,
 } from '../../../generated/prisma/client.js';
-import { writeAdminAudit } from '../../common/audit/admin-audit';
+import {
+  type AdminActor,
+  writeAdminAudit,
+} from '../../common/audit/admin-audit';
 import { ADMIN_CONTROL_CODES } from '../../common/guards/admin.guard';
 import { webClientIps } from '../play/web-client';
 import { loadStaffNames } from '../tickets/staff-names';
@@ -24,6 +27,7 @@ import {
   isPollClosed,
   REACTIONS,
   type ReactionCode,
+  suspiciousVoteIds,
   tally,
 } from './poll-rules';
 
@@ -70,6 +74,29 @@ export type NewsInteractions = {
     isAdmin: boolean;
     characters: { name: string; resets: number }[];
   };
+};
+
+/** Votación vista desde el admin: con IPs y votos sospechosos. */
+export type AdminPoll = {
+  newsId: number;
+  closesAt: string | null;
+  closed: boolean;
+  total: number;
+  annulled: number;
+  counts: { optionId: number; label: string; votes: number }[];
+  votes: {
+    id: number;
+    account: string;
+    optionId: number;
+    optionLabel: string;
+    createdAt: string;
+    webIp: string | null;
+    gameIp: string | null;
+    annulled: boolean;
+    annulledBy: string | null;
+    annulledAt: string | null;
+    suspicious: boolean;
+  }[];
 };
 
 /** Datos de la cuenta logueada que usan votos, comentarios y permisos. */
@@ -271,6 +298,96 @@ export class NewsInteractionsService {
       );
     }
     return this.state(news, account, info, 1);
+  }
+
+  // -------------------------------------------------------------- admin
+
+  async adminPoll(newsId: number): Promise<AdminPoll> {
+    const poll = await this.prisma.newsPoll.findUnique({
+      where: { NewsId: newsId },
+      include: {
+        Options: { orderBy: { Position: 'asc' } },
+        Votes: { orderBy: { Id: 'asc' } },
+      },
+    });
+    if (!poll) throw new NotFoundException('Votación no encontrada');
+
+    const labels = new Map(poll.Options.map((o) => [o.Id, o.Label]));
+    const suspicious = suspiciousVoteIds(
+      poll.Votes.map((v) => ({ id: v.Id, webIp: v.WebIp, gameIp: v.GameIp })),
+    );
+    const result = tally(
+      poll.Options.map((o) => o.Id),
+      poll.Votes.map((v) => ({ optionId: v.OptionId, annulled: v.Annulled })),
+    );
+    return {
+      newsId,
+      closesAt: poll.ClosesAt?.toISOString() ?? null,
+      closed: isPollClosed(poll.ClosesAt, new Date()),
+      total: result.total,
+      annulled: poll.Votes.filter((v) => v.Annulled).length,
+      counts: result.counts.map((c) => ({
+        ...c,
+        label: labels.get(c.optionId) ?? '',
+      })),
+      votes: poll.Votes.map((v) => ({
+        id: v.Id,
+        account: v.Account,
+        optionId: v.OptionId,
+        optionLabel: labels.get(v.OptionId) ?? '',
+        createdAt: v.CreatedAt.toISOString(),
+        webIp: v.WebIp,
+        gameIp: v.GameIp,
+        annulled: v.Annulled,
+        annulledBy: v.AnnulledBy,
+        annulledAt: v.AnnulledAt?.toISOString() ?? null,
+        suspicious: suspicious.has(v.Id),
+      })),
+    };
+  }
+
+  /** Un voto anulado no cuenta, y la cuenta no puede volver a votar. */
+  async setAnnulled(
+    actor: AdminActor,
+    newsId: number,
+    voteId: number,
+    annulled: boolean,
+  ): Promise<AdminPoll> {
+    const vote = await this.prisma.newsPollVote.findFirst({
+      where: { Id: voteId, NewsId: newsId },
+    });
+    if (!vote) throw new NotFoundException('Voto no encontrado');
+    await this.prisma.newsPollVote.update({
+      where: { Id: voteId },
+      data: annulled
+        ? {
+            Annulled: true,
+            AnnulledBy: actor.username.slice(0, 10),
+            AnnulledAt: new Date(),
+          }
+        : { Annulled: false, AnnulledBy: null, AnnulledAt: null },
+    });
+    await writeAdminAudit(this.prisma, actor, {
+      action: annulled ? 'news.poll.annul' : 'news.poll.restore',
+      targetType: 'news',
+      target: `#${newsId} voto ${voteId}`,
+      details: { account: vote.Account, optionId: vote.OptionId },
+    });
+    return this.adminPoll(newsId);
+  }
+
+  async closePoll(actor: AdminActor, newsId: number): Promise<AdminPoll> {
+    await this.adminPoll(newsId); // 404 si no es una votación
+    await this.prisma.newsPoll.update({
+      where: { NewsId: newsId },
+      data: { ClosesAt: new Date() },
+    });
+    await writeAdminAudit(this.prisma, actor, {
+      action: 'news.poll.close',
+      targetType: 'news',
+      target: `#${newsId}`,
+    });
+    return this.adminPoll(newsId);
   }
 
   // ------------------------------------------------------------ helpers

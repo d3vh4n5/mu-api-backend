@@ -63,3 +63,75 @@ x-api-key: {{apiKey}}
 
 ### Resumidas para el launcher (sin key, cache de 1 minuto)
 GET {{baseUrl}}/launcher/news
+
+### Crear votación (con reacciones y comentarios)
+# @name poll
+POST {{baseUrl}}/admin/news
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{
+	"title": "¿Qué evento sumamos?",
+	"content": "Elegí el próximo evento del server.",
+	"category": "votacion",
+	"published": true,
+	"pinned": false,
+	"allowReactions": true,
+	"allowComments": true,
+	"poll": {
+		"options": ["Blood Castle x2", "Devil Square x2", "Chaos Castle x2"],
+		"closesAt": null,
+		"minAccountAgeDays": 7,
+		"minResets": 0,
+		"minOnlineHours": 0
+	}
+}
+
+### Interacciones sin sesión (sin resultados mientras esté abierta)
+GET {{baseUrl}}/news/{{poll.response.body.$.id}}/interactions
+x-api-key: {{apiKey}}
+
+### Interacciones con la cuenta (voto propio, elegibilidad, personajes)
+GET {{baseUrl}}/account/news/{{poll.response.body.$.id}}/interactions
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+
+### Votar
+POST {{baseUrl}}/account/news/{{poll.response.body.$.id}}/vote
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{ "optionId": {{poll.response.body.$.poll.options[0].id}} }
+
+### Reaccionar (null la saca)
+POST {{baseUrl}}/account/news/{{poll.response.body.$.id}}/reaction
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{ "reaction": "fire" }
+
+### Comentar (firma con un personaje de la cuenta)
+POST {{baseUrl}}/account/news/{{poll.response.body.$.id}}/comments
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{ "body": "Blood Castle!", "character": "MiPersonaje" }
+
+### Panel de votos (con IPs y sospechosos)
+GET {{baseUrl}}/admin/news/{{poll.response.body.$.id}}/poll
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+
+### Anular un voto (restore para deshacer)
+POST {{baseUrl}}/admin/news/{{poll.response.body.$.id}}/poll/votes/1/annul
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}
+
+### Cerrar la votación ahora
+POST {{baseUrl}}/admin/news/{{poll.response.body.$.id}}/poll/close
+Authorization: Bearer {{adminLogin.response.body.$.access_token}}
+x-api-key: {{apiKey}}

@@ -16,6 +16,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { AdminGuard } from '../../common/guards/admin.guard';
+import type { AdminActor } from '../../common/audit/admin-audit';
 import { realClientIp } from '../../common/security/request-utils';
 import { NewsInteractionsService } from './news-interactions.service';
 import {
@@ -125,4 +127,49 @@ export class AccountNewsController {
       realClientIp(req),
     );
   }
+}
+
+/** Panel de votos de una votación. Anular, restaurar y cerrar quedan auditados. */
+@Controller('admin/news/:id/poll')
+@UseGuards(ApiKeyGuard, JwtAuthGuard, AdminGuard)
+export class AdminNewsPollController {
+  constructor(private readonly interactions: NewsInteractionsService) {}
+
+  @Get()
+  get(@Param('id', ParseIntPipe) id: number) {
+    return this.interactions.adminPoll(id);
+  }
+
+  @Post('close')
+  @HttpCode(200)
+  close(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.interactions.closePoll(actorOf(req), id);
+  }
+
+  @Post('votes/:voteId/annul')
+  @HttpCode(200)
+  annul(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('voteId', ParseIntPipe) voteId: number,
+  ) {
+    return this.interactions.setAnnulled(actorOf(req), id, voteId, true);
+  }
+
+  @Post('votes/:voteId/restore')
+  @HttpCode(200)
+  restore(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('voteId', ParseIntPipe) voteId: number,
+  ) {
+    return this.interactions.setAnnulled(actorOf(req), id, voteId, false);
+  }
+}
+
+function actorOf(req: AuthenticatedRequest): AdminActor {
+  return { username: usernameOf(req), ip: realClientIp(req) };
 }
