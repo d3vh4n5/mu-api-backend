@@ -32,6 +32,15 @@ jest.mock('./ticket-files', () => ({
   readStoredFile: (...args: Parameters<typeof disk.readStoredFile>) =>
     disk.readStoredFile(...args),
 }));
+// GameMaster.txt simulado: la cuenta MackAdmin juega con Kingpin
+jest.mock('./staff-names', () => {
+  const real =
+    jest.requireActual<typeof import('./staff-names')>('./staff-names');
+  return {
+    ...real,
+    loadStaffNames: () => Promise.resolve(new Map([['mackadmin', 'Kingpin']])),
+  };
+});
 beforeEach(() => jest.clearAllMocks());
 
 type Row = Record<string, unknown>;
@@ -327,7 +336,7 @@ describe('TicketsService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('al jugador no se le muestra qué admin respondió; al admin sí', async () => {
+    it('sin personaje GM, al jugador no se le muestra la cuenta del admin; al admin sí', async () => {
       const { prisma, service } = setup();
       const withReply = ticket({
         Messages: [
@@ -348,6 +357,47 @@ describe('TicketsService', () => {
       });
       const admin = await service.getAdmin(7);
       expect(admin.messages[1]).toMatchObject({ authorName: 'admin' });
+    });
+
+    it('el admin firma con su personaje GM, no con la cuenta', async () => {
+      const { prisma, service } = setup();
+      await service.reply({ username: 'MACKADMIN' }, 7, { reply: 'Hecho' });
+      expect(dataOf(prisma.supportTicketMessage.create)).toMatchObject({
+        Author: 'staff',
+        AuthorName: 'Kingpin',
+      });
+    });
+
+    it('el jugador y el admin ven el personaje, también en mensajes viejos firmados con la cuenta', async () => {
+      const { prisma, service } = setup();
+      const withReplies = ticket({
+        Messages: [
+          {
+            Author: 'staff',
+            AuthorName: 'MackAdmin',
+            Body: 'Viejo',
+            CreatedAt: SERVER_NOW,
+          },
+          {
+            Author: 'staff',
+            AuthorName: 'Kingpin',
+            Body: 'Nuevo',
+            CreatedAt: SERVER_NOW,
+          },
+        ],
+      });
+      prisma.supportTicket.findMany.mockResolvedValue([withReplies]);
+      prisma.supportTicket.findUnique.mockResolvedValue(withReplies);
+      const [mine] = await service.listForPlayer('eva');
+      expect(mine.messages.slice(1).map((m) => m.authorName)).toEqual([
+        'Kingpin',
+        'Kingpin',
+      ]);
+      const admin = await service.getAdmin(7);
+      expect(admin.messages.slice(1).map((m) => m.authorName)).toEqual([
+        'Kingpin',
+        'Kingpin',
+      ]);
     });
 
     it('reabrir un ticket cerrado lo vuelve a abierto', async () => {

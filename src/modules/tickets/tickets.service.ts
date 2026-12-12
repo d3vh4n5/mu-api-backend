@@ -17,6 +17,11 @@ import type {
 } from '../../../generated/prisma/client.js';
 import { parseAttachments, type CleanAttachment } from './attachments';
 import { readStoredFile, removeFiles, storeFiles } from './ticket-files';
+import {
+  loadStaffNames,
+  staffDisplayName,
+  type StaffNames,
+} from './staff-names';
 import type {
   CreateTicketDto,
   PlayerReplyDto,
@@ -69,7 +74,11 @@ export type TicketAttachment = {
 
 export type TicketMessage = {
   author: 'player' | 'staff';
-  /** Cuenta que escribió. Al jugador solo se le muestra "Staff". */
+  /**
+   * Jugador: su cuenta. Staff: el personaje GM (Util/GameMaster.txt); la
+   * cuenta del admin nunca se le muestra al jugador, solo al panel admin si
+   * no hay personaje para ella.
+   */
   authorName: string | null;
   body: string;
   attachments: TicketAttachment[];
@@ -164,7 +173,7 @@ export class TicketsService {
 
     return {
       message: `Recibimos tu ticket ${code}. Te avisamos por correo cuando el staff responda.`,
-      ticket: this.toPlayer(ticket),
+      ticket: this.toPlayer(ticket, await loadStaffNames()),
     };
   }
 
@@ -175,7 +184,8 @@ export class TicketsService {
       take: 20,
       include: WITH_THREAD,
     });
-    return rows.map((row) => this.toPlayer(row));
+    const names = await loadStaffNames();
+    return rows.map((row) => this.toPlayer(row, names));
   }
 
   /** El jugador sigue la conversación. Si estaba cerrado, lo reabre. */
@@ -237,7 +247,7 @@ export class TicketsService {
       message: reopened
         ? 'Respuesta enviada. El ticket se volvió a abrir.'
         : 'Respuesta enviada. Te avisamos por correo cuando el staff conteste.',
-      ticket: this.toPlayer(updated),
+      ticket: this.toPlayer(updated, await loadStaffNames()),
     };
   }
 
@@ -258,7 +268,12 @@ export class TicketsService {
         where: { Status: 'open', LastAuthor: 'player' },
       }),
     ]);
-    return { open, waiting, items: rows.map((row) => this.toAdmin(row)) };
+    const names = await loadStaffNames();
+    return {
+      open,
+      waiting,
+      items: rows.map((row) => this.toAdmin(row, names)),
+    };
   }
 
   /** Para el aviso al conectarse (header y panel). waiting: esperan respuesta del staff. */
@@ -273,7 +288,7 @@ export class TicketsService {
   }
 
   async getAdmin(id: number) {
-    return this.toAdmin(await this.find(id));
+    return this.toAdmin(await this.find(id), await loadStaffNames());
   }
 
   async reply(actor: AdminActor, id: number, dto: ReplyTicketDto) {
@@ -289,11 +304,15 @@ export class TicketsService {
       throw new BadRequestException('El ticket ya está cerrado');
     }
 
+    const names = await loadStaffNames();
     let updated: TicketWithMessages;
     if (writes) {
       updated = await this.addMessage(ticket.Id, {
         author: 'staff',
-        authorName: actor.username.slice(0, 10),
+        // Firma con el personaje GM; la cuenta solo si no tiene uno
+        authorName: (
+          names.get(actor.username.toLowerCase()) ?? actor.username
+        ).slice(0, 10),
         body,
         files,
         close,
@@ -355,7 +374,7 @@ export class TicketsService {
       : '.';
     return {
       message: `${parts.charAt(0).toUpperCase()}${parts.slice(1)}${mailNote}`,
-      ticket: this.toAdmin(updated),
+      ticket: this.toAdmin(updated, names),
     };
   }
 
@@ -379,7 +398,10 @@ export class TicketsService {
       target: ticket.Code,
       details: { account: ticket.AccountId },
     });
-    return { message: 'Ticket reabierto.', ticket: this.toAdmin(updated) };
+    return {
+      message: 'Ticket reabierto.',
+      ticket: this.toAdmin(updated, await loadStaffNames()),
+    };
   }
 
   // ------------------------------------------------------------- adjuntos
@@ -585,7 +607,11 @@ export class TicketsService {
   }
 
   /** Primer mensaje (el del alta) + respuestas, cada uno con sus adjuntos. */
-  private thread(row: TicketWithMessages, showStaffName: boolean) {
+  private thread(
+    row: TicketWithMessages,
+    names: StaffNames,
+    forAdmin: boolean,
+  ) {
     const filesOf = (messageId: number | null): TicketAttachment[] =>
       row.Attachments.filter((a) => a.MessageId === messageId).map((a) => ({
         id: a.Id,
@@ -606,7 +632,10 @@ export class TicketsService {
         (m): TicketMessage => ({
           author: m.Author === 'staff' ? 'staff' : 'player',
           authorName:
-            m.Author === 'staff' && !showStaffName ? null : m.AuthorName,
+            m.Author === 'staff'
+              ? (staffDisplayName(names, m.AuthorName) ??
+                (forAdmin ? m.AuthorName : null))
+              : m.AuthorName,
           body: m.Body,
           attachments: filesOf(m.Id),
           createdAt: m.CreatedAt.toISOString(),
@@ -615,26 +644,30 @@ export class TicketsService {
     ];
   }
 
-  private base(row: TicketWithMessages, showStaffName: boolean): PlayerTicket {
+  private base(
+    row: TicketWithMessages,
+    names: StaffNames,
+    forAdmin: boolean,
+  ): PlayerTicket {
     return {
       code: row.Code,
       subject: row.Subject,
       status: row.Status,
       lastAuthor: row.LastAuthor,
-      messages: this.thread(row, showStaffName),
+      messages: this.thread(row, names, forAdmin),
       closedAt: row.ClosedAt ? row.ClosedAt.toISOString() : null,
       createdAt: row.CreatedAt.toISOString(),
       updatedAt: row.UpdatedAt.toISOString(),
     };
   }
 
-  private toPlayer(row: TicketWithMessages): PlayerTicket {
-    return this.base(row, false);
+  private toPlayer(row: TicketWithMessages, names: StaffNames): PlayerTicket {
+    return this.base(row, names, false);
   }
 
-  private toAdmin(row: TicketWithMessages): AdminTicket {
+  private toAdmin(row: TicketWithMessages, names: StaffNames): AdminTicket {
     return {
-      ...this.base(row, true),
+      ...this.base(row, names, true),
       id: row.Id,
       account: row.AccountId,
       email: row.Email,
