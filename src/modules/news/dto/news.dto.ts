@@ -6,12 +6,35 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
-  IsUrl,
+  isURL,
   Length,
   Max,
   Min,
+  ValidateBy,
   ValidateIf,
+  type ValidationOptions,
 } from 'class-validator';
+import { NEWS_IMAGE_NAME } from '../news-images';
+
+/** URL http(s) o imagen subida al servidor (/news-images/<uuid>.<ext>). */
+function IsNewsImageUrl(options?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: 'isNewsImageUrl',
+      validator: {
+        validate: (value: unknown) =>
+          typeof value === 'string' &&
+          ((value.startsWith('/news-images/') &&
+            NEWS_IMAGE_NAME.test(value.slice('/news-images/'.length))) ||
+            isURL(value, {
+              protocols: ['https', 'http'],
+              require_protocol: true,
+            })),
+      },
+    },
+    options,
+  );
+}
 
 export const NEWS_CATEGORIES = ['novedad', 'evento', 'mantenimiento'] as const;
 export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
@@ -46,10 +69,9 @@ export class CreateNewsDto {
   @IsOptional()
   @Transform(trim)
   @ValidateIf((_, value) => value !== '' && value !== null)
-  @IsUrl(
-    { protocols: ['https', 'http'], require_protocol: true },
-    { message: 'La imagen debe ser una URL http(s)' },
-  )
+  @IsNewsImageUrl({
+    message: 'La imagen debe ser una URL http(s) o una imagen subida',
+  })
   @Length(0, 500)
   imageUrl?: string | null;
 
@@ -67,6 +89,22 @@ export class CreateNewsDto {
 }
 
 export class UpdateNewsDto extends CreateNewsDto {}
+
+/** Imagen subida desde el admin (base64, como los adjuntos de tickets). */
+export class NewsImageUploadDto {
+  @IsString()
+  @Length(1, 120)
+  name: string;
+
+  @IsString()
+  @Length(1, 60)
+  type: string;
+
+  /** 2 MB en base64 son ~2,8 millones de caracteres. */
+  @IsString()
+  @Length(1, 2_800_000)
+  data: string;
+}
 
 export class NewsListQueryDto {
   @IsOptional()

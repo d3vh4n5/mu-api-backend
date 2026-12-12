@@ -10,15 +10,23 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
+import { readNewsImage } from './news-images';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { NewsService } from './news.service';
-import { CreateNewsDto, NewsListQueryDto, UpdateNewsDto } from './dto/news.dto';
+import {
+  CreateNewsDto,
+  NewsImageUploadDto,
+  NewsListQueryDto,
+  UpdateNewsDto,
+} from './dto/news.dto';
 
 /** Noticias publicadas, para la web (vía el BFF de Astro, con API key). */
 @Controller('news')
@@ -33,6 +41,13 @@ export class NewsController {
       Number(query.page ?? 1),
       Number(query.limit ?? 10),
     );
+  }
+
+  /** Imagen subida (la web la sirve en /news-images/<archivo> con caché). */
+  @Get('images/:file')
+  async image(@Param('file') file: string, @Res() res: Response) {
+    const { data, contentType } = await readNewsImage(file);
+    res.type(contentType).set('X-Content-Type-Options', 'nosniff').send(data);
   }
 
   @Get(':id')
@@ -60,6 +75,11 @@ export class AdminNewsController {
   @Get(':id')
   get(@Param('id', ParseIntPipe) id: number) {
     return this.newsService.getAdmin(id);
+  }
+
+  @Post('images')
+  uploadImage(@Req() req: AdminRequest, @Body() dto: NewsImageUploadDto) {
+    return this.newsService.uploadImage(this.actor(req), dto);
   }
 
   @Post()

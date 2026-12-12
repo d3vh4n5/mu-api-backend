@@ -2,7 +2,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdminActor, writeAdminAudit } from '../../common/audit/admin-audit';
 import type { News } from '../../../generated/prisma/client.js';
-import { CreateNewsDto, UpdateNewsDto } from './dto/news.dto';
+import {
+  CreateNewsDto,
+  NewsImageUploadDto,
+  UpdateNewsDto,
+} from './dto/news.dto';
+import { parseNewsImage, storeNewsImage } from './news-images';
 
 /** Lo que ve el público (web): sin datos internos de quién la cargó. */
 export type PublicNews = {
@@ -145,6 +150,22 @@ export class NewsService {
     await this.prisma.news.delete({ where: { Id: id } });
     await this.audit(actor, 'news.delete', current);
     return { ok: true };
+  }
+
+  /** Sube una imagen para el contenido o la portada de una noticia. */
+  async uploadImage(
+    actor: AdminActor,
+    dto: NewsImageUploadDto,
+  ): Promise<{ url: string }> {
+    const file = parseNewsImage(dto);
+    const name = await storeNewsImage(file);
+    await writeAdminAudit(this.prisma, actor, {
+      action: 'news.image.upload',
+      targetType: 'news',
+      target: name,
+      details: { name: file.FileName, size: file.Size },
+    });
+    return { url: `/news-images/${name}` };
   }
 
   // -------------------------------------------------------------- helpers

@@ -1,4 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { NewsService } from './news.service';
 import type { CreateNewsDto } from './dto/news.dto';
 
@@ -178,5 +181,35 @@ describe('NewsService', () => {
     await service.create(actor, dto());
     await service.listForLauncher(5);
     expect(prisma.news.findMany).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('NewsService.uploadImage', () => {
+  const PNG_1PX_BASE64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  let dir: string;
+  const env = process.env.UPLOADS_DIR;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'mu-news-svc-'));
+    process.env.UPLOADS_DIR = dir;
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    process.env.UPLOADS_DIR = env;
+  });
+
+  it('guarda la imagen y audita news.image.upload', async () => {
+    const { prisma, service } = setup();
+    const result = await service.uploadImage(actor, {
+      name: 'a.png',
+      type: 'image/png',
+      data: PNG_1PX_BASE64,
+    });
+    expect(result.url).toMatch(/^\/news-images\/[0-9a-f-]{36}\.png$/);
+    const data = argOf(prisma.adminAuditLog.create).data!;
+    expect(data.Action).toBe('news.image.upload');
+    expect(data.TargetType).toBe('news');
+    expect(data.Target).toBe(result.url.replace('/news-images/', ''));
   });
 });
