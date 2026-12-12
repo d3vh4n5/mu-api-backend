@@ -320,11 +320,11 @@ model AdminAuditLog {
 /// (OnlineSamplerService) para el gráfico del panel /admin.
 /// CapturedAt es GETDATE() del SQL Server (hora del servidor, como ConnectTM).
 model OnlineSnapshot {
-  Id         Int      @id(map: "PK_OnlineSnapshot") @default(autoincrement())
-  CapturedAt DateTime @default(now(), map: "DF_OnlineSnapshot_CapturedAt") @db.DateTime
-  Accounts   Int
+  Id          Int      @id(map: "PK_OnlineSnapshot") @default(autoincrement())
+  CapturedAt  DateTime @default(now(), map: "DF_OnlineSnapshot_CapturedAt") @db.DateTime
+  Accounts    Int
   /// De esas, las que juegan con el cliente web (el server MU las ve con la IP del puente).
-  WebAccounts Int     @default(0, map: "DF_OnlineSnapshot_WebAccounts")
+  WebAccounts Int      @default(0, map: "DF_OnlineSnapshot_WebAccounts")
 
   @@index([CapturedAt], map: "IX_OnlineSnapshot_CapturedAt")
 }
@@ -364,23 +364,100 @@ model WebEvent {
 /// Noticias del servidor: las carga el admin desde la web y se muestran en la
 /// web (/news) y resumidas en el launcher. Content está en Markdown.
 model News {
-  Id          Int       @id(map: "PK_News") @default(autoincrement())
-  Title       String    @db.NVarChar(120)
-  Summary     String?   @db.NVarChar(300)
-  Content     String    @db.NVarChar(Max)
+  Id             Int            @id(map: "PK_News") @default(autoincrement())
+  Title          String         @db.NVarChar(120)
+  Summary        String?        @db.NVarChar(300)
+  Content        String         @db.NVarChar(Max)
   /// novedad | evento | mantenimiento
-  Category    String    @default("novedad", map: "DF_News_Category") @db.VarChar(20)
-  ImageUrl    String?   @db.NVarChar(500)
-  Published   Boolean   @default(false, map: "DF_News_Published")
-  Pinned      Boolean   @default(false, map: "DF_News_Pinned")
+  Category       String         @default("novedad", map: "DF_News_Category") @db.VarChar(20)
+  ImageUrl       String?        @db.NVarChar(500)
+  Published      Boolean        @default(false, map: "DF_News_Published")
+  Pinned         Boolean        @default(false, map: "DF_News_Pinned")
   /// Fecha visible. Una noticia publicada con fecha futura no se muestra hasta esa fecha.
-  PublishedAt DateTime? @db.DateTime
-  CreatedAt   DateTime  @default(now(), map: "DF_News_CreatedAt") @db.DateTime
-  UpdatedAt   DateTime  @default(now(), map: "DF_News_UpdatedAt") @db.DateTime
-  CreatedBy   String    @db.VarChar(10)
-  UpdatedBy   String?   @db.VarChar(10)
+  PublishedAt    DateTime?      @db.DateTime
+  CreatedAt      DateTime       @default(now(), map: "DF_News_CreatedAt") @db.DateTime
+  UpdatedAt      DateTime       @default(now(), map: "DF_News_UpdatedAt") @db.DateTime
+  CreatedBy      String         @db.VarChar(10)
+  UpdatedBy      String?        @db.VarChar(10)
+  /// Reacciones y comentarios se activan por noticia (migración 19)
+  AllowReactions Boolean        @default(false, map: "DF_News_AllowReactions")
+  AllowComments  Boolean        @default(false, map: "DF_News_AllowComments")
+  Poll           NewsPoll?
+  Reactions      NewsReaction[]
+  Comments       NewsComment[]
 
   @@index([Published, PublishedAt], map: "IX_News_Published_PublishedAt")
+}
+
+/// Votación de una noticia de categoría 'votacion' (migración 19).
+model NewsPoll {
+  NewsId            Int              @id(map: "PK_NewsPoll")
+  /// NULL = abierta hasta que el staff la cierre
+  ClosesAt          DateTime?        @db.DateTime
+  MinAccountAgeDays Int              @default(7, map: "DF_NewsPoll_MinAccountAgeDays")
+  MinResets         Int              @default(0, map: "DF_NewsPoll_MinResets")
+  MinOnlineHours    Int              @default(0, map: "DF_NewsPoll_MinOnlineHours")
+  News              News             @relation(fields: [NewsId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_NewsPoll_News")
+  Options           NewsPollOption[]
+  Votes             NewsPollVote[]
+}
+
+model NewsPollOption {
+  Id       Int            @id(map: "PK_NewsPollOption") @default(autoincrement())
+  NewsId   Int
+  Position Int            @db.TinyInt
+  Label    String         @db.NVarChar(80)
+  Poll     NewsPoll       @relation(fields: [NewsId], references: [NewsId], onDelete: Cascade, onUpdate: NoAction, map: "FK_NewsPollOption_Poll")
+  Votes    NewsPollVote[]
+
+  @@index([NewsId, Position], map: "IX_NewsPollOption_NewsId")
+}
+
+/// Un voto por cuenta (UX_NewsPollVote_NewsId_Account). Las IPs solo salen en el admin.
+model NewsPollVote {
+  Id         Int            @id(map: "PK_NewsPollVote") @default(autoincrement())
+  NewsId     Int
+  OptionId   Int
+  Account    String         @db.VarChar(10)
+  CreatedAt  DateTime       @default(dbgenerated("getdate()"), map: "DF_NewsPollVote_CreatedAt") @db.DateTime
+  WebIp      String?        @db.VarChar(45)
+  /// MEMB_STAT.IP al votar; NULL si era la IP del puente del cliente web
+  GameIp     String?        @db.VarChar(15)
+  Annulled   Boolean        @default(false, map: "DF_NewsPollVote_Annulled")
+  AnnulledBy String?        @db.VarChar(10)
+  AnnulledAt DateTime?      @db.DateTime
+  Poll       NewsPoll       @relation(fields: [NewsId], references: [NewsId], onDelete: Cascade, onUpdate: NoAction, map: "FK_NewsPollVote_Poll")
+  Option     NewsPollOption @relation(fields: [OptionId], references: [Id], onDelete: NoAction, onUpdate: NoAction, map: "FK_NewsPollVote_Option")
+
+  @@unique([NewsId, Account], map: "UX_NewsPollVote_NewsId_Account")
+  @@index([OptionId], map: "IX_NewsPollVote_OptionId")
+}
+
+/// Una reacción por cuenta y noticia (código: like, love, fire...).
+model NewsReaction {
+  NewsId    Int
+  Account   String   @db.VarChar(10)
+  Reaction  String   @db.VarChar(10)
+  CreatedAt DateTime @default(dbgenerated("getdate()"), map: "DF_NewsReaction_CreatedAt") @db.DateTime
+  News      News     @relation(fields: [NewsId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_NewsReaction_News")
+
+  @@id([NewsId, Account], map: "PK_NewsReaction")
+}
+
+/// Comentarios firmados con un personaje de la cuenta. Borrado lógico.
+model NewsComment {
+  Id            Int       @id(map: "PK_NewsComment") @default(autoincrement())
+  NewsId        Int
+  Account       String    @db.VarChar(10)
+  CharacterName String    @db.VarChar(10)
+  Body          String    @db.NVarChar(500)
+  CreatedAt     DateTime  @default(dbgenerated("getdate()"), map: "DF_NewsComment_CreatedAt") @db.DateTime
+  DeletedAt     DateTime? @db.DateTime
+  DeletedBy     String?   @db.VarChar(10)
+  News          News      @relation(fields: [NewsId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_NewsComment_News")
+
+  @@index([NewsId, Id], map: "IX_NewsComment_NewsId_Id")
+  @@index([Account, CreatedAt], map: "IX_NewsComment_Account_CreatedAt")
 }
 
 /// Config fija de beneficios de bienvenida (una sola fila, Id = 1).
