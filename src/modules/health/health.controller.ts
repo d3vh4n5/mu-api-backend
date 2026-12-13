@@ -4,28 +4,9 @@ import { HealthService, StatusReport } from './health.service';
 import { HealthResponseDto } from './dto/res/health-response.dto';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { CONFIG } from '../../constants/config';
-
-/**
- * La web consulta cada 30 s por visitante y /status es público: con esto cada
- * chequeo corre a lo sumo una vez cada 30 s, haya los pedidos que haya.
- */
-const CACHE_TTL_MS = 30_000;
-
-/** Envuelve una función async para reutilizar su resultado durante `ttlMs`. Los errores no se cachean. */
-function cached<T>(fn: () => Promise<T>, ttlMs = CACHE_TTL_MS) {
-  let entry: { at: number; value: Promise<T> } | null = null;
-  return (): Promise<T> => {
-    const now = Date.now();
-    if (!entry || now - entry.at > ttlMs) {
-      const value = fn();
-      entry = { at: now, value };
-      value.catch(() => {
-        if (entry?.value === value) entry = null;
-      });
-    }
-    return entry.value;
-  };
-}
+// La web consulta cada 30 s por visitante y /status es público: con `cached`
+// cada chequeo corre a lo sumo una vez cada 30 s, haya los pedidos que haya.
+import { cached } from '../../common/cache/cached';
 
 @Controller('health')
 export class HealthController {
