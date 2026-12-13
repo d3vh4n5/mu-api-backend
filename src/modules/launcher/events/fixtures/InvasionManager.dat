@@ -1,0 +1,114 @@
+//############################################################
+//# -- SSEMU MUONLINE SERVER EMULATOR
+//# -- www.ssemu.com.ar
+//# -- www.facebook.com/ssemuemulator
+//# -- © 2022 SetecSoft Development
+//# ----------------------------------------------------------
+//# -- File is a part of SSeMU MuOnline Server files.
+//############################################################
+
+0
+// -------------------------------------------------------------------------------------------
+// [0~29]       [*/0000]    [*/0~12]     [*/0~31]   [*/1~7]    [*/0~23]    [*/0~59]   [*/0~59]
+// EventIndex   StartYear   StartMonth   StartDay   StartDoW   StartHour   StartMin   StartSec
+// -------------------------------------------------------------------------------------------
+   0            *           *            *          *          0           5           0
+   0            *           *            *          *          4           5           0
+   0            *           *            *          *          8           5           0
+   0            *           *            *          *          12          5           0
+   0            *           *            *          *          16          5           0
+   0            *           *            *          *          20          5           0
+   1            *           *            *          *          0           15          0
+   1            *           *            *          *          4           15          0
+   1            *           *            *          *          8           15          0
+   1            *           *            *          *          12          15          0
+   1            *           *            *          *          16          15          0
+   1            *           *            *          *          20          15          0
+   2            *           *            *          *          0           25          0
+   2            *           *            *          *          4           25          0
+   2            *           *            *          *          8           41          0
+   2            *           *            *          *          12          25          0
+   2            *           *            *          *          16          25          0
+   2            *           *            *          *          20          25          0
+   3            *           *            *          *          0           50          0
+   3            *           *            *          *          4           50          0
+   3            *           *            *          *          8           50          0
+   3            *           *            *          *          12          50          0
+   3            *           *            *          *          16          50          0
+   3            *           *            *          *          20          50          0
+end
+
+1
+// -------------------------------------------------------------------------------------------------------------------------
+// [0~29]       [*/MsgIndex]     [*/MsgIndex]     [*/N]              [*/MsgIndex]        [InSec]        [0-1-3]
+// EventIndex   RespawnMessage   DespawnMessage   MonsterBossIndex   BossKilledMessage   InvasionTime   EffectType   Comment
+// -------------------------------------------------------------------------------------------------------------------------
+   0            580              *                55                 590                 600            0            // Skeleton King
+   1            581              *                42                 591                 600            1            // Red Dragon
+   2            582              *                79                 592                 600            3            // Golden Dragon
+   3            583              *                135                593                 600            0            // White Wizard
+end
+
+2
+// --------------------------------------
+// [0~29]       [0~20]              [0~5]
+// EventIndex   Group   MapNumber   Stage
+// --------------------------------------
+   0            0       0           0
+   0            0       3           0
+   1            0       0           0
+   1            0       2           0
+   1            0       3           0
+   2            0       0           0
+   2            1       2           0
+   2            2       2           0
+   2            3       3           0
+   2            4       0           0
+   2            4       2           0
+   2            4       3           0
+   2            5       7           0
+   2            6       7           0
+   2            7       8           0
+   2            8       8           0
+   2            9       1           0
+   2            10      8           0
+   3            0       0           0
+   3            0       2           0
+   3            0       3           0
+end
+
+3
+// -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// [0~29]       [0~20]                 [0~30]                    [1~255]       [1~255]       [1~255]     [1~255]     [1~1000]        [0~5]   [0-1]       [InMs]
+// EventIndex   Group   MonsterIndex   SpawnRadius   MapNumber   RangeStartX   RangeStartY   RangeEndX   RangeEndY   MaxSpawnCount   Stage   RegenType   RegenTime   Comment
+// -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   0            0       55             30            0           125           190           140         203         1               0       0           0           // Skeleton King ~ Lorencia ~ Death King
+   0            0       56             30            0           125           190           140         203         10              0       0           0           // Skeleton King ~ Lorencia ~ Death Bone
+   0            0       55             30            3           195           70            205         86          1               0       0           0           // Skeleton King ~ Noria ~ Death King
+   0            0       56             30            3           195           70            205         86          10              0       0           0           // Skeleton King ~ Noria ~ Death Bone
+   1            0       42             30            0           10            10            240         240         1               0       0           0           // Red Dragon ~ Lorencia ~ Red Dragon
+   1            0       42             30            2           10            10            240         240         1               0       0           0           // Red Dragon ~ Devias ~ Red Dragon
+   1            0       42             30            3           10            10            240         240         1               0       0           0           // Red Dragon ~ Noria ~ Red Dragon
+   2            0       43             30            0           10            10            240         240         6               0       0           0           // Golden Dragon ~ Lorencia ~ Golden Budge Dragon
+   2            0       79             30            0           10            10            240         240         5               0       0           0           // Golden Dragon ~ Lorencia ~ Golden Derkon
+   2            1       53             30            2           10            10            240         240         6               0       0           0           // Golden Dragon ~ Devias ~ Golden Titan
+   2            2       54             30            2           10            10            240         240         6               0       0           0           // Golden Dragon ~ Devias ~ Golden Soldier
+   2            3       78             30            3           10            10            240         240         6               0       0           0           // Golden Dragon ~ Noria ~ Golden Goblin
+   2            4       79             30            0           10            10            240         240         1               0       0           0           // Golden Dragon ~ Lorencia ~ Golden Derkon
+   2            4       79             30            2           10            10            240         240         1               0       0           0           // Golden Dragon ~ Devias ~ Golden Derkon
+   2            4       79             30            3           10            10            240         240         1               0       0           0           // Golden Dragon ~ Noria ~ Golden Derkon
+   2            5       80             30            7           10            10            240         240         6               0       0           0           // Golden Dragon ~ Atlans ~ Golden Lizard King
+   2            6       81             30            7           10            10            240         240         6               0       0           0           // Golden Dragon ~ Atlans ~ Golden Vepar
+   2            7       82             30            8           10            10            240         240         3               0       0           0           // Golden Dragon ~ Tarkan ~ Golden Tantalos
+   2            10      82             30            8           10            10            240         240         3               0       0           0           // Golden Dragon ~ Tarkan ~ Golden Tantalos (extra)
+   2            8       83             30            8           10            10            240         240         6               0       0           0           // Golden Dragon ~ Tarkan ~ Golden Wheel
+   3            0       135            30            0           148           47            164         65          1               0       0           0           // White Wizard ~ Lorencia ~ White wizard
+   3            0       136            30            0           148           47            164         65          10              0       0           0           // White Wizard ~ Lorencia ~ Destructive ogre soldier
+   3            0       137            30            0           148           47            164         65          10              0       0           0           // White Wizard ~ Lorencia ~ Destructive ogre archer
+   3            0       135            30            2           158           12            167         24          1               0       0           0           // White Wizard ~ Devias ~ White wizard
+   3            0       136            30            2           158           12            167         24          10              0       0           0           // White Wizard ~ Devias ~ Destructive ogre soldier
+   3            0       137            30            2           158           12            167         24          10              0       0           0           // White Wizard ~ Devias ~ Destructive ogre archer
+   3            0       135            30            3           194           70            204         86          1               0       0           0           // White Wizard ~ Noria ~ White wizard
+   3            0       136            30            3           194           70            204         86          10              0       0           0           // White Wizard ~ Noria ~ Destructive ogre soldier
+   3            0       137            30            3           194           70            204         86          10              0       0           0           // White Wizard ~ Noria ~ Destructive ogre archer
+end
