@@ -6,6 +6,7 @@ import { AppModule } from './app.module';
 import { LoggingInterceptor } from './interceptors/logging.interceptor';
 import { IpBlocklistService } from './common/security/ip-blocklist.service';
 import { setupDownloads } from './downloads/setup-downloads';
+import { listenHost } from './common/security/listen-host';
 import {
   attachGameBridge,
   bridgeConfigFromEnv,
@@ -68,9 +69,10 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const port = process.env.PORT ?? 3000;
-  await app.listen(port, () => {
+  const host = listenHost(process.env);
+  await app.listen(port, host, () => {
     Logger.log(
-      `Server is running on http://localhost:${port} (NODE_ENV=${process.env.NODE_ENV})`,
+      `Server is running on http://${host}:${port} (NODE_ENV=${process.env.NODE_ENV})`,
     );
   });
 
