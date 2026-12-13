@@ -18,6 +18,8 @@ export interface ClientManifest {
   version: string;
   file_count: number;
   files: ClientManifestFile[];
+  /** Rutas que se sacaron del cliente: el launcher las borra de la PC del jugador. */
+  deleted?: string[];
 }
 
 const logger = new Logger('Manifest');

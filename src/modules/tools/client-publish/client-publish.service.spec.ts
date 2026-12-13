@@ -154,8 +154,42 @@ describe('ClientPublishService (sesiones y subida)', () => {
       });
       expect(await readFile(client('main.exe'), 'utf-8')).toBe('abc');
       expect(existsSync(client('old.bmd'))).toBe(false);
-      expect(await readPublishedManifest()).toEqual(manifest);
+      expect(await readPublishedManifest()).toEqual({
+        ...manifest,
+        deleted: ['old.bmd'],
+      });
       expect(existsSync(join(stagingRoot(), sessionId))).toBe(false);
+    });
+
+    it('"deleted" acumula lo borrado antes y saca lo que se vuelve a publicar', async () => {
+      await putClient('b.bmd', 'bbb');
+      await putManifest({
+        ...manifestOf(entry('b.bmd', 'bbb')),
+        deleted: ['viejo.bmd', 'Data/A.bmd'],
+      });
+      const { sessionId } = await service.createSession(false);
+      await service.receiveFile(sessionId, 'data/a.bmd', sha('a'), body('a'));
+
+      await service.publish(sessionId, {
+        manifest: manifestOf(entry('data/a.bmd', 'a')),
+        delete: ['b.bmd'],
+        extraFiles: [],
+      });
+
+      expect((await readPublishedManifest()).deleted).toEqual([
+        'b.bmd',
+        'viejo.bmd',
+      ]);
+    });
+
+    it('sin nada borrado el manifest no lleva "deleted"', async () => {
+      const { sessionId } = await service.createSession(false);
+      await service.receiveFile(sessionId, 'x.bmd', sha('x'), body('x'));
+      const manifest = manifestOf(entry('x.bmd', 'x'));
+
+      await service.publish(sessionId, { manifest, delete: [], extraFiles: [] });
+
+      expect(await readPublishedManifest()).toEqual(manifest);
     });
 
     it('rechaza un archivo del manifest que también se borra, sin tocar nada', async () => {
