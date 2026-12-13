@@ -23,6 +23,8 @@ export interface LauncherStatus {
 @Injectable()
 export class LauncherStatusService {
   private readonly logger = new Logger(LauncherStatusService.name);
+  /** Tope para cada consulta a la base: si cuelga, se responde sin ese dato. */
+  private dbTimeoutMs = 3000;
 
   constructor(
     private readonly healthService: HealthService,
@@ -57,7 +59,9 @@ export class LauncherStatusService {
 
   private async playersOnline(): Promise<number | null> {
     try {
-      return await this.prisma.mEMB_STAT.count({ where: { ConnectStat: 1 } });
+      return await this.withTimeout(
+        this.prisma.mEMB_STAT.count({ where: { ConnectStat: 1 } }),
+      );
     } catch (error) {
       this.logger.warn(
         `No se pudieron contar los jugadores: ${(error as Error).message}`,
@@ -71,13 +75,30 @@ export class LauncherStatusService {
     try {
       const defs = await loadEventDefinitions(process.env.MU_EVENT_DIR);
       if (!defs.length) return [];
-      const { utcOffsetMinutes } = await this.healthService.serverClock();
+      const { utcOffsetMinutes } = await this.withTimeout(
+        this.healthService.serverClock(),
+      );
       return computeEventStarts(defs, Date.now(), utcOffsetMinutes);
     } catch (error) {
       this.logger.warn(
         `No se pudieron calcular los eventos: ${(error as Error).message}`,
       );
       return [];
+    }
+  }
+
+  private async withTimeout<T>(query: Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('la base no respondió a tiempo')),
+        this.dbTimeoutMs,
+      );
+    });
+    try {
+      return await Promise.race([query, timeout]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

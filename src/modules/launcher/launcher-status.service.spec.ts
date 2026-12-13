@@ -84,4 +84,17 @@ describe('LauncherStatusService.getStatus', () => {
     const { service } = createService();
     expect((await service.getStatus()).events).toEqual([]);
   });
+
+  it('base colgada (no responde): online igual, players null y sin eventos', async () => {
+    const { service, health, prisma } = createService();
+    const never = () => new Promise<never>(() => undefined);
+    prisma.mEMB_STAT.count.mockImplementation(never);
+    health.serverClock.mockImplementation(never);
+    (service as unknown as { dbTimeoutMs: number }).dbTimeoutMs = 30;
+    expect(await service.getStatus()).toMatchObject({
+      online: true,
+      players: null,
+      events: [],
+    });
+  });
 });
