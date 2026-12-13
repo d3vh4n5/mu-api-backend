@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { createWriteStream } from 'fs';
-import { mkdir, rename, rm, writeFile } from 'fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -17,6 +17,7 @@ import type { PublishDto } from './dto/publish.dto';
 import {
   clientDir,
   isLauncherExe,
+  mergeDeletedList,
   normalizeRelPath,
   resolveInside,
   scanClientFiles,
@@ -286,11 +287,24 @@ export class ClientPublishService {
     }
 
     const manifestFile = manifestPath();
+    // Lo que se borra ahora (y lo borrado antes) va en "deleted" para que los
+    // launchers también lo borren de la PC del jugador.
+    const deletedList = mergeDeletedList(
+      await this.previousDeletedList(manifestFile),
+      toDelete,
+      dto.manifest.files.map((f) => f.path),
+    );
+    const manifestOut = {
+      version: dto.manifest.version,
+      file_count: dto.manifest.file_count,
+      files: dto.manifest.files,
+      ...(deletedList.length ? { deleted: deletedList } : {}),
+    };
     await this.applyStep('manifest.json', async () => {
       await mkdir(dirname(manifestFile), { recursive: true });
       await writeFile(
         `${manifestFile}.tmp`,
-        JSON.stringify(dto.manifest, null, 2),
+        JSON.stringify(manifestOut, null, 2),
         'utf-8',
       );
       await withFsRetry(() => rename(`${manifestFile}.tmp`, manifestFile));
@@ -308,6 +322,18 @@ export class ClientPublishService {
       ignored,
       manifestFiles: dto.manifest.files.length,
     };
+  }
+
+  /** "deleted" del manifest publicado; si no hay manifest o está roto, vacía. */
+  private async previousDeletedList(manifestFile: string): Promise<unknown> {
+    try {
+      const parsed = JSON.parse(await readFile(manifestFile, 'utf-8')) as {
+        deleted?: unknown;
+      };
+      return parsed?.deleted ?? [];
+    } catch {
+      return [];
+    }
   }
 
   /** Error de disco al aplicar → 500 que dice qué archivo falló. */

@@ -61,6 +61,43 @@ export function isLauncherExe(rel: string): boolean {
   return normalizeRelPath(rel).toLowerCase() === 'launcher.exe';
 }
 
+/**
+ * Lista "deleted" del manifest: lo que se sacó del cliente publicado, para que
+ * los launchers lo borren de la PC del jugador. Acumula lo borrado en
+ * publicaciones anteriores (un jugador puede saltearse varias) y saca lo que
+ * volvió a publicarse. Sin repetidos (sin distinguir mayúsculas), ordenada, y
+ * nunca con launcher.exe ni rutas inválidas.
+ */
+export function mergeDeletedList(
+  previous: unknown,
+  deletedNow: string[],
+  manifestPaths: string[],
+): string[] {
+  const published = new Set(
+    manifestPaths.map((p) => p.replace(/\\/g, '/').toLowerCase()),
+  );
+  const result = new Map<string, string>();
+  const candidates = [
+    ...(Array.isArray(previous) ? previous : []),
+    ...deletedNow,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    let rel: string;
+    try {
+      rel = normalizeRelPath(raw);
+    } catch {
+      continue;
+    }
+    const key = rel.toLowerCase();
+    if (key === 'launcher.exe' || published.has(key)) continue;
+    if (!result.has(key)) result.set(key, rel);
+  }
+  return [...result.values()].sort((a, b) =>
+    a.toLowerCase().localeCompare(b.toLowerCase()),
+  );
+}
+
 export function sha256File(path: string): Promise<string> {
   return new Promise((resolveHash, reject) => {
     const hash = createHash('sha256');
