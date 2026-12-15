@@ -732,3 +732,21 @@ model GameCommandLogCursor {
   Offset    BigInt   @default(0, map: "DF_GameCommandLogCursor_Offset")
   UpdatedAt DateTime @default(now(), map: "DF_GameCommandLogCursor_UpdatedAt") @db.DateTime
 }
+
+/// Aviso del staff a una cuenta (migración 20). El jugador lo ve al abrir
+/// "Mi cuenta" y no puede responder; ReadAt solo lo ve el panel admin.
+model AccountNotice {
+  Id        Int       @id(map: "PK_AccountNotice") @default(autoincrement())
+  AccountId String    @db.VarChar(10)
+  Subject   String    @db.NVarChar(120)
+  Message   String    @db.NVarChar(2000)
+  /// Cuenta admin que lo mandó
+  SentBy    String    @db.VarChar(10)
+  CreatedAt DateTime  @default(dbgenerated("getdate()"), map: "DF_AccountNotice_CreatedAt") @db.DateTime
+  /// NULL = sin leer
+  ReadAt    DateTime? @db.DateTime
+  ReadIp    String?   @db.VarChar(45)
+
+  @@index([AccountId, ReadAt], map: "IX_AccountNotice_Account_Read")
+  @@index([CreatedAt], map: "IX_AccountNotice_CreatedAt")
+}
