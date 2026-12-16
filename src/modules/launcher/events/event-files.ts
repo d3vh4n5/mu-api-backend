@@ -144,15 +144,24 @@ export function parseInvasions(text: string): EventDefinition[] {
     byIndex.get(index)!.push(slot);
   }
 
-  return [...byIndex.keys()]
-    .sort((a, b) => a - b)
-    .map((index) => ({
-      id: 'inv' as const,
+  const byLabel = new Map<string, EventDefinition>();
+  for (const index of [...byIndex.keys()].sort((a, b) => a - b)) {
+    const label = info.get(index)?.label ?? `Invasión ${index}`;
+    const existing = byLabel.get(label);
+    if (existing) {
+      existing.slots.push(...byIndex.get(index)!);
+      continue;
+    }
+    byLabel.set(label, {
+      id: 'inv',
       name: 'Invasiones',
-      label: info.get(index)?.label ?? `Invasión ${index}`,
+      label,
       durationMinutes: info.get(index)?.minutes ?? 10,
-      slots: byIndex.get(index)!,
-    }));
+      slots: [...byIndex.get(index)!],
+    });
+  }
+
+  return [...byLabel.values()];
 }
 
 const FILES: {
