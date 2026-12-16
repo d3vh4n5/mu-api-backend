@@ -16,7 +16,7 @@ import { getPublicDir } from '../../downloads/setup-downloads';
  *  - /jugar/              → el build web del cliente 3D (PUBLIC_DIR/jugar), solo con GAME_SERVE_PAGE=true
  *                           (desarrollo local); si no, redirige a GAME_PAGE_URL o da 404
  *  - /game/data/client/*  → la Data del cliente MU (la que ya publica Client Tools para el Launcher)
- *  - /game/data/server/*  → solo terreno, Item.txt y MonsterList.txt de la config del server
+ *  - /game/data/server/*  → solo terreno, Item.txt, MonsterList.txt, Move.txt y Gate.txt de la config del server
  * Los datos son públicos y de solo lectura (el navegador no puede guardar la x-api-key de /downloads),
  * con CORS para los orígenes de GAME_ALLOWED_ORIGINS.
  */
@@ -68,6 +68,7 @@ const SERVER_FILES = [
   /^terrain\/[a-z0-9_]+\.att$/,
   /^item\/item(value)?\.txt$/,
   /^monster\/monsterlist\.txt$/,
+  /^move\/(move|gate)\.txt$/,
 ];
 
 /** ¿Se puede publicar este archivo de la config del server? (ruta relativa con `/`) */
@@ -93,7 +94,12 @@ const PAGE_CSP = {
   },
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * La Data cambia con las actualizaciones del cliente (un mapa nuevo): el navegador la guarda, pero siempre pregunta
+ * si cambió (ETag → 304). Con un max-age se quedaba con la vieja hasta que venciera.
+ */
+const revalidate = (res: Response) =>
+  res.setHeader('Cache-Control', 'public, no-cache');
 
 export function setupGameStatic(
   app: NestExpressApplication,
@@ -144,7 +150,7 @@ export function setupGameStatic(
     express.static(dirs.clientData, {
       index: false,
       dotfiles: 'ignore',
-      maxAge: 7 * DAY_MS,
+      setHeaders: revalidate,
       fallthrough: false,
     }),
   );
@@ -166,7 +172,7 @@ export function setupGameStatic(
     express.static(dirs.serverData, {
       index: false,
       dotfiles: 'ignore',
-      maxAge: DAY_MS,
+      setHeaders: revalidate,
       fallthrough: false,
     }),
   );

@@ -9,6 +9,8 @@ import WebSocket from 'ws';
 import {
   attachGameBridge,
   bridgeConfigFromEnv,
+  LoopbackAddresses,
+  loopbackFor,
   originAllowed,
   type BridgeConfig,
 } from './game-bridge';
@@ -17,10 +19,10 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const portOf = (s: { address(): unknown }) => (s.address() as AddressInfo).port;
 
 describe('bridgeConfigFromEnv', () => {
-  it('usa los puertos MU, 4 por IP y 300 s por defecto', () => {
+  it('usa los puertos MU, 5 por IP y 300 s por defecto', () => {
     const c = bridgeConfigFromEnv({});
     expect([...c.ports].sort()).toEqual([44405, 55900, 55901]);
-    expect(c.maxPerIp).toBe(4);
+    expect(c.maxPerIp).toBe(5);
     expect(c.idleMs).toBe(300_000);
     expect(c.host).toBe('127.0.0.1');
   });
@@ -32,6 +34,33 @@ describe('bridgeConfigFromEnv', () => {
     });
     expect([...c.ports].sort()).toEqual([1, 2]);
     expect(c.extraOrigins).toEqual(['http://localhost:5173', 'http://a']);
+  });
+});
+
+describe('LoopbackAddresses', () => {
+  it('da siempre la misma dirección 127.x a una IP, y nunca 127.0.x.x', () => {
+    for (let i = 0; i < 500; i++) {
+      const a = loopbackFor(`190.1.${i >> 8}.${i & 255}`);
+      const [n, b, c, d] = a.split('.').map(Number);
+      expect(n).toBe(127);
+      expect(b).toBeGreaterThan(0);
+      expect(b).toBeLessThan(255);
+      expect(c).toBeLessThan(256);
+      expect(d).toBeGreaterThan(0);
+      expect(d).toBeLessThan(255);
+    }
+    expect(loopbackFor('190.1.2.3')).toBe(loopbackFor('190.1.2.3'));
+  });
+
+  it('dos jugadores conectados no comparten dirección aunque les toque la misma', () => {
+    const pool = new LoopbackAddresses((_ip, n) => `127.1.1.${n + 1}`);
+    expect(pool.acquire('a')).toBe('127.1.1.1');
+    expect(pool.acquire('a')).toBe('127.1.1.1');
+    expect(pool.acquire('b')).toBe('127.1.1.2');
+    pool.release('a');
+    expect(pool.acquire('c')).toBe('127.1.1.3');
+    pool.release('a');
+    expect(pool.acquire('d')).toBe('127.1.1.1');
   });
 });
 
@@ -58,10 +87,11 @@ describe('puente /game/ws', () => {
   let cfg: BridgeConfig;
   const logs: string[] = [];
 
-  const open = (port: number, origin?: string) => {
+  const open = (port: number, origin?: string, realIp?: string) => {
     const url = `ws://127.0.0.1:${portOf(http)}/game/ws?port=${port}`;
     return new WebSocket(url, {
       origin: origin ?? `http://127.0.0.1:${portOf(http)}`,
+      headers: realIp ? { 'x-forwarded-for': realIp } : {},
     });
   };
   const opened = (ws: WebSocket) =>
@@ -215,6 +245,33 @@ describe('puente /game/ws', () => {
     const ws = open(portOf(echo));
     await opened(ws);
     ws.close();
+  });
+
+  it('el server ve una dirección distinta por jugador, la misma en todas sus conexiones', async () => {
+    await bridge.close();
+    bridge = attachGameBridge(http, cfg, {
+      isBlocked: () => false,
+      trustProxy: true,
+      log: (m) => logs.push(m),
+    });
+    const port = portOf(echo);
+    const socks: WebSocket[] = [];
+    for (const ip of ['190.10.20.30', '190.10.20.30', '181.55.66.77']) {
+      const ws = open(port, undefined, ip);
+      await opened(ws);
+      socks.push(ws);
+      await wait(50);
+    }
+    const seen = tcpSockets.map((s) => s.remoteAddress);
+    expect(seen).toEqual([
+      loopbackFor('190.10.20.30'),
+      loopbackFor('190.10.20.30'),
+      loopbackFor('181.55.66.77'),
+    ]);
+    expect(seen[0]).not.toBe(seen[2]);
+    // El log permite saber qué jugador es cada dirección interna.
+    expect(logs.at(-1)).toContain(`181.55.66.77 (${seen[2]})`);
+    for (const s of socks) s.close();
   });
 
   it('rechaza IPs bloqueadas', async () => {

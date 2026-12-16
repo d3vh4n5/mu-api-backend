@@ -69,7 +69,7 @@ Variables (todas opcionales):
 |---|---|---|
 | `MU_SERVER_HOST` | `127.0.0.1` | Adónde conecta el puente |
 | `GAME_BRIDGE_PORTS` | `MU_PORT_CONNECT`,55900,55901 | Puertos permitidos |
-| `GAME_MAX_PER_IP` | 4 | Conexiones simultáneas por IP real |
+| `GAME_MAX_PER_IP` | 5 | Conexiones simultáneas por IP real |
 | `GAME_IDLE_SECONDS` | 300 | Corte por falta de tráfico |
 | `GAME_ALLOWED_ORIGINS` | (vacío) | Orígenes que pueden abrir el puente y leer `/game/data` (CORS). Producción: `https://mucampana.com,https://www.mucampana.com`; local: `http://localhost:4321` |
 | `GAME_SERVE_PAGE` | `false` | `true` sirve el build en `/jugar` (solo local) |
@@ -77,11 +77,13 @@ Variables (todas opcionales):
 | `GAME_CLIENT_DATA_DIR` | `PUBLIC_DIR/downloads/Mu99bClassic/Client/Data` | Data del cliente |
 | `GAME_SERVER_DATA_DIR` | `../mu-server-config/Data` | Data de la config del server |
 
-**Importante:** con el puente, el ConnectServer y los GameServer ven a todos los jugadores web como `127.0.0.1`.
-Subir `MaxConnectionPerIP` (hoy 5, p. ej. a 200) en `ConnectServer.ini` **y** en `GameServerInfo - Common.dat`
-de cada GameServer; el límite por jugador lo aplica el puente. Revisar también `MaxConnectionPerHID`
-(5): si el cliente web manda el mismo HID para todos, también los limita.
-El log `[Game]` muestra la IP real de cada conexión.
+**Límite por IP del server:** el puente conecta cada IP real desde una dirección interna propia (`127.x.y.z`), así
+`MaxConnectionPerIP` (5, en `ConnectServer.ini` y en `GameServerInfo - Common.dat`) vale por jugador y **no hay que
+subirlo**. Solo funciona con la API y el server en la misma máquina (`MU_SERVER_HOST=127.x.x.x`); si no, el server ve
+a todos con la IP de la API.
+
+En los logs del server y en el panel, un jugador web figura con su dirección interna. El log `[Game]` muestra las dos:
+`190.10.20.30 (127.45.12.7) → :55900 abierta`. Para banear a un jugador web por IP hay que bloquear la real en la API.
 
 ## VIP: catálogo de precios
 

@@ -15,13 +15,16 @@ import {
 class EmptyModule {}
 
 describe('serverDataAllowed', () => {
-  it('solo terreno, Item.txt, ItemValue.txt y MonsterList.txt', () => {
+  it('solo terreno, Item.txt, ItemValue.txt, MonsterList.txt, Move.txt y Gate.txt', () => {
     expect(serverDataAllowed('Item/ItemValue.txt')).toBe(true);
     expect(serverDataAllowed('Item/ItemDrop.txt')).toBe(false);
     expect(serverDataAllowed('Terrain/Terrain1.att')).toBe(true);
     expect(serverDataAllowed('terrain/TERRAIN1.ATT')).toBe(true);
     expect(serverDataAllowed('Item/Item.txt')).toBe(true);
     expect(serverDataAllowed('Monster/MonsterList.txt')).toBe(true);
+    expect(serverDataAllowed('Move/Move.txt')).toBe(true);
+    expect(serverDataAllowed('Move/Gate.txt')).toBe(true);
+    expect(serverDataAllowed('Move/MoveSummon.txt')).toBe(false);
     expect(serverDataAllowed('Terrain/../Item/Item.txt')).toBe(false);
     expect(serverDataAllowed('GameServerInfo.dat')).toBe(false);
     expect(serverDataAllowed('Terrain/x.txt')).toBe(false);
@@ -141,12 +144,16 @@ describe('setupGameStatic', () => {
     expect(csp).toContain("img-src 'self' blob: data:");
   });
 
-  it('sirve la Data del cliente sin clave y con caché', async () => {
+  it('sirve la Data del cliente sin clave; el navegador la guarda y pregunta si cambió', async () => {
     const res = await request(app.getHttpServer()).get(
       '/game/data/client/Logo/x.OZJ',
     );
     expect(res.status).toBe(200);
-    expect(res.headers['cache-control']).toMatch(/max-age=\d+/);
+    expect(res.headers['cache-control']).toBe('public, no-cache');
+    const again = await request(app.getHttpServer())
+      .get('/game/data/client/Logo/x.OZJ')
+      .set('If-None-Match', res.headers.etag);
+    expect(again.status).toBe(304);
   });
 
   it('del server solo sirve los archivos permitidos', async () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import { connect, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
@@ -8,8 +9,11 @@ import { WebSocketServer, type WebSocket } from 'ws';
  *
  * El navegador no puede abrir TCP: manda los bytes del protocolo MU por WebSocket y el puente los
  * reenvía, sin interpretarlos, al ConnectServer o a un GameServer de esta misma máquina. Solo conecta a
- * `host` y a los puertos permitidos (no es un proxy abierto) y limita conexiones por IP real, porque
- * el server MU ve a todos los jugadores web como 127.0.0.1.
+ * `host` y a los puertos permitidos (no es un proxy abierto) y limita conexiones por IP real.
+ *
+ * El server MU ve la dirección desde la que conecta el puente, no la del jugador. Para que su límite por IP
+ * (MaxConnectionPerIP) no lo compartan todos, cada IP real sale desde una dirección interna propia
+ * (ver LoopbackAddresses).
  */
 export interface BridgeConfig {
   host: string;
@@ -41,7 +45,7 @@ export function bridgeConfigFromEnv(env: NodeJS.ProcessEnv): BridgeConfig {
   return {
     host: env.MU_SERVER_HOST || '127.0.0.1',
     ports: new Set(ports.filter((p) => Number.isInteger(p) && p > 0)),
-    maxPerIp: Number(env.GAME_MAX_PER_IP ?? 4),
+    maxPerIp: Number(env.GAME_MAX_PER_IP ?? 5),
     idleMs: Number(env.GAME_IDLE_SECONDS ?? 300) * 1000,
     extraOrigins: list(env.GAME_ALLOWED_ORIGINS),
   };
@@ -62,6 +66,53 @@ export function originAllowed(
   }
 }
 
+/** Dirección 127.x.y.z de una IP real; `attempt` da otra si esa ya la usa otro jugador. Nunca 127.0.x.x. */
+export function loopbackFor(ip: string, attempt = 0): string {
+  const h = createHash('sha256').update(`${ip}#${attempt}`).digest();
+  return `127.${1 + (h[0] % 254)}.${h[1]}.${1 + (h[2] % 254)}`;
+}
+
+/**
+ * Dirección interna de cada jugador web: todo 127.0.0.0/8 es esta misma máquina y se puede salir desde cualquiera
+ * sin configurar nada (Windows y Linux). Sale de la IP real, así que un jugador conserva la suya entre conexiones;
+ * dos jugadores conectados a la vez nunca comparten dirección.
+ */
+export class LoopbackAddresses {
+  private readonly byIp = new Map<string, { address: string; uses: number }>();
+  private readonly taken = new Set<string>();
+
+  constructor(
+    private readonly pick: (
+      ip: string,
+      attempt: number,
+    ) => string = loopbackFor,
+  ) {}
+
+  acquire(ip: string): string {
+    const held = this.byIp.get(ip);
+    if (held) {
+      held.uses++;
+      return held.address;
+    }
+    let attempt = 0;
+    let address = this.pick(ip, attempt);
+    while (this.taken.has(address)) address = this.pick(ip, ++attempt);
+    this.taken.add(address);
+    this.byIp.set(ip, { address, uses: 1 });
+    return address;
+  }
+
+  release(ip: string): void {
+    const held = this.byIp.get(ip);
+    if (!held || --held.uses > 0) return;
+    this.byIp.delete(ip);
+    this.taken.delete(held.address);
+  }
+}
+
+/** Solo si el server MU está en esta máquina: hacia otra, una dirección 127.x no sirve como origen. */
+const isLoopback = (host: string) => /^127(\.\d{1,3}){3}$/.test(host);
+
 function realIp(req: IncomingMessage, trustProxy: boolean): string {
   const fwd = req.headers['x-forwarded-for'];
   const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
@@ -81,6 +132,7 @@ export function attachGameBridge(
 ): { close(): Promise<void> } {
   const wss = new WebSocketServer({ noServer: true });
   const perIp = new Map<string, number>();
+  const addresses = isLoopback(cfg.host) ? new LoopbackAddresses() : null;
   const live = new Set<{ ws: WebSocket; tcp: Socket }>();
 
   const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -103,7 +155,9 @@ export function attachGameBridge(
   };
 
   function bridge(ws: WebSocket, ip: string, port: number): void {
-    const tcp = connect(port, cfg.host);
+    const localAddress = addresses?.acquire(ip);
+    const tcp = connect({ port, host: cfg.host, localAddress });
+    const who = localAddress ? `${ip} (${localAddress})` : ip;
     const entry = { ws, tcp };
     live.add(entry);
     const queued: Buffer[] = [];
@@ -125,15 +179,16 @@ export function attachGameBridge(
       const n = (perIp.get(ip) ?? 1) - 1;
       if (n <= 0) perIp.delete(ip);
       else perIp.set(ip, n);
+      addresses?.release(ip);
       tcp.destroy();
       if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING)
         ws.close(1000, reason.slice(0, 100));
       deps.log(
-        `[game] ${ip} → :${port} cerrada (${reason}); ↑${up} B ↓${down} B`,
+        `[game] ${who} → :${port} cerrada (${reason}); ↑${up} B ↓${down} B`,
       );
     };
 
-    deps.log(`[game] ${ip} → :${port} abierta`);
+    deps.log(`[game] ${who} → :${port} abierta`);
     touch();
     tcp.on('connect', () => {
       connected = true;
