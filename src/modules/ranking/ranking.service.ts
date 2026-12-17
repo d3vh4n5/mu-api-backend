@@ -14,6 +14,10 @@ type RankingRow = {
   Online: number | boolean | null;
 };
 
+/**
+ * Los baneados (ctl1_code 1 en la cuenta, CtlCode 1 en el personaje) aparecen
+ * en el ranking; las cuentas admin y los personajes GM no.
+ */
 @Injectable()
 export class RankingService {
   constructor(private readonly prisma: PrismaService) {}
@@ -35,8 +39,8 @@ export class RankingService {
       FROM Character C
       JOIN MEMB_INFO M
         ON C.AccountID = M.memb___id
-      WHERE M.ctl1_code = '0'
-        AND C.CtlCode = 0
+      WHERE M.ctl1_code IN ('0', '1')
+        AND C.CtlCode IN (0, 1)
       ORDER BY C.ResetCount DESC, C.cLevel DESC
     `;
 
@@ -74,8 +78,8 @@ export class RankingService {
         FROM Character C
         JOIN MEMB_INFO M
           ON C.AccountID = M.memb___id
-        WHERE M.ctl1_code = '0'
-          AND C.CtlCode = 0
+        WHERE M.ctl1_code IN ('0', '1')
+          AND C.CtlCode IN (0, 1)
           ${classFilter}
       )
     `;
