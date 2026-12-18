@@ -168,31 +168,43 @@ export class AdminService {
 
   async accountDetail(username: string) {
     const account = await this.findAccount(username);
-    const [stat, characters, slots, audit, benefits] = await Promise.all([
-      this.prisma.mEMB_STAT.findUnique({ where: { memb___id: username } }),
-      this.prisma.character.findMany({
-        where: { AccountID: username },
-        select: {
-          Name: true,
-          Class: true,
-          cLevel: true,
-          ResetCount: true,
-          CtlCode: true,
-          Money: true,
-          MapNumber: true,
-          MapPosX: true,
-          MapPosY: true,
-          PkLevel: true,
-          PkCount: true,
-          LevelUpPoint: true,
-        },
-      }),
-      this.prisma.accountCharacter.findUnique({ where: { Id: username } }),
-      this.auditFor(username),
-      this.benefitsService.logsFor(username),
-    ]);
+    const [stat, characters, slots, audit, benefits, member] =
+      await Promise.all([
+        this.prisma.mEMB_STAT.findUnique({ where: { memb___id: username } }),
+        this.prisma.character.findMany({
+          where: { AccountID: username },
+          select: {
+            Name: true,
+            Class: true,
+            cLevel: true,
+            ResetCount: true,
+            CtlCode: true,
+            Money: true,
+            MapNumber: true,
+            MapPosX: true,
+            MapPosY: true,
+            PkLevel: true,
+            PkCount: true,
+            LevelUpPoint: true,
+          },
+        }),
+        this.prisma.accountCharacter.findUnique({ where: { Id: username } }),
+        this.auditFor(username),
+        this.benefitsService.logsFor(username),
+        this.prisma.adminMember.findUnique({
+          where: { AccountId: account.memb___id },
+          select: { Role: { select: { Id: true, Name: true, IsOwner: true } } },
+        }),
+      ]);
 
     return {
+      panelRole: member
+        ? {
+            id: member.Role.Id,
+            name: member.Role.Name,
+            isOwner: member.Role.IsOwner,
+          }
+        : null,
       account: {
         username: account.memb___id,
         name: account.memb_name,

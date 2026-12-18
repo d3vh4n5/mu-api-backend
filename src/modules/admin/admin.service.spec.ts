@@ -427,5 +427,33 @@ describe('AdminService.accountDetail — beneficios', () => {
 
     expect(benefits.logsFor).toHaveBeenCalledWith('pepe');
     expect(detail.benefits).toEqual(logs);
+    expect(detail.panelRole).toBeNull();
+  });
+
+  it('dice qué rol del panel tiene la cuenta', async () => {
+    const prisma = {
+      ...createPrismaMock([account('pepe')]),
+      adminMember: {
+        findUnique: jest.fn(() =>
+          Promise.resolve({ Role: { Id: 3, Name: 'Soporte', IsOwner: false } }),
+        ),
+      },
+      character: { findMany: jest.fn(() => Promise.resolve([])) },
+      accountCharacter: { findUnique: jest.fn(() => Promise.resolve(null)) },
+      adminAuditLog: { findMany: jest.fn(() => Promise.resolve([])) },
+    };
+    const service = new AdminService(
+      prisma as never,
+      benefitsMock([]) as never,
+      {} as never,
+    );
+
+    const detail = await service.accountDetail('pepe');
+
+    expect(detail.panelRole).toEqual({
+      id: 3,
+      name: 'Soporte',
+      isOwner: false,
+    });
   });
 });
