@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ADMIN_CONTROL_CODES } from '../../common/guards/admin.guard';
+import { loadAdminAccess } from '../../common/permissions/admin-access';
 import {
   writeAdminAudit,
   type AdminActor,
@@ -12,7 +12,7 @@ import {
 
 /**
  * Quién puede abrir el cliente 3D web (mucampana.com/play):
- *  - admins: solo los administradores
+ *  - admins: solo el equipo del panel, con cualquier rol
  *  - list:   los administradores y las cuentas que habilite un admin
  *  - all:    cualquiera, con o sin sesión en la web
  * Los admins entran siempre. Sin fila guardada vale 'admins'.
@@ -50,18 +50,19 @@ export class PlayAccessService {
     const mode = await this.mode();
     let account: { admin: boolean; listed: boolean } | null = null;
     if (username) {
-      const [info, listed] = await Promise.all([
+      const [info, staff, listed] = await Promise.all([
         this.prisma.mEMB_INFO.findFirst({
           where: { memb___id: username },
-          select: { ctl1_code: true },
+          select: { memb___id: true },
         }),
+        loadAdminAccess(this.prisma, username),
         this.prisma.playAccessAccount.findUnique({
           where: { Account: username },
         }),
       ]);
       if (info) {
         account = {
-          admin: ADMIN_CONTROL_CODES.includes(info.ctl1_code),
+          admin: !!staff,
           listed: !!listed,
         };
       }

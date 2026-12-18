@@ -73,6 +73,7 @@ function setup(
       findUnique: jest.fn(() => Promise.resolve(current)),
       findUniqueOrThrow: jest.fn(() => Promise.resolve(current)),
     },
+    paymentRefund: { findUnique: jest.fn(() => Promise.resolve(null)) },
     paymentEvent: { create: jest.fn(() => Promise.resolve({})) },
   };
   const mp = {

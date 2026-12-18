@@ -9,6 +9,8 @@ import {
   PaymentsWebhookController,
 } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { AdminRefundsController } from './refunds.controller';
+import { RefundsService } from './refunds.service';
 
 @Module({
   imports: [AuthModule, EmailModule],
@@ -16,7 +18,8 @@ import { PaymentsService } from './payments.service';
     PaymentsWebhookController,
     AccountPaymentsController,
     AdminPaymentsController,
+    AdminRefundsController,
   ],
-  providers: [PaymentsService, MercadoPagoClient, AdminGuard],
+  providers: [PaymentsService, RefundsService, MercadoPagoClient, AdminGuard],
 })
 export class PaymentsModule {}

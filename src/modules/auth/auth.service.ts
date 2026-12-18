@@ -75,7 +75,7 @@ export class AuthService {
     }
 
     const roles = ['user'];
-    if (credentials.controlCode === '8' || credentials.controlCode === '32') {
+    if (credentials.isStaff) {
       roles.push('admin');
     }
 

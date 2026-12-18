@@ -29,6 +29,7 @@ import {
 } from './payment-rules';
 
 type MailKind = 'activated' | 'revoked';
+import { refundBlocker, salesEnabled } from './refund-rules';
 import type {
   AdminPaymentListQueryDto,
   PaymentListQueryDto,
@@ -156,7 +157,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   // ------------------------------------------------------------ checkout
 
   async createCheckout(buyer: Buyer, level: number, days: number) {
-    if (!this.mp.enabled) {
+    if (!this.mp.enabled || !salesEnabled()) {
       throw new ServiceUnavailableException(
         'Los pagos online no están disponibles por el momento',
       );
@@ -253,6 +254,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     }
     const mpPayment = await this.mp.getPayment(mpPaymentId);
     return this.applyMpPayment(mpPayment, source);
+  }
+
+  /** Aplica una devolución ya aceptada por MP: quita el VIP y avisa. */
+  applyRefund(mp: MpPayment) {
+    return this.applyMpPayment(
+      { ...mp, status: 'refunded', status_detail: 'refunded' },
+      'admin',
+    );
+  }
+
+  /** Aviso de devolución cuando no hubo VIP que quitar (revoke no lo manda). */
+  sendRefundMail(paymentId: number) {
+    return this.sendMail(paymentId, 'revoked');
   }
 
   private async applyMpPayment(mp: MpPayment, source: EventSource) {
@@ -538,16 +552,18 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
               operation: p.MpPaymentId ?? '-',
               expiresAt: formatServerDate(p.VipExpiresAfter),
             })
-          : await this.email!.sendVipRevokedEmail(to, {
-              account: p.AccountId,
-              days: p.Days,
-              operation: p.MpPaymentId ?? '-',
-              reason: p.RevokedBy?.startsWith('admin')
-                ? 'manual'
-                : p.Status === 'refunded' || p.Status === 'charged_back'
-                  ? p.Status
-                  : 'manual',
-            });
+          : p.Status === 'refunded'
+            ? await this.sendRefunded(to, p)
+            : await this.email!.sendVipRevokedEmail(to, {
+                account: p.AccountId,
+                days: p.Days,
+                operation: p.MpPaymentId ?? '-',
+                reason: p.RevokedBy?.startsWith('admin')
+                  ? 'manual'
+                  : p.Status === 'refunded' || p.Status === 'charged_back'
+                    ? p.Status
+                    : 'manual',
+              });
       const messageId = sent?.messageId ?? null;
       await this.saveMail(
         paymentId,
@@ -581,6 +597,20 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         note: `No se pudo enviar el mail de ${label}: ${message}`,
       });
     }
+  }
+
+  private async sendRefunded(to: { email: string; name: string }, p: Payment) {
+    const refund = await this.prisma.paymentRefund.findUnique({
+      where: { PaymentId: p.Id },
+    });
+    return this.email!.sendRefundEmail(to, {
+      account: p.AccountId,
+      amount: formatMoney(Number(p.Amount), p.Currency),
+      operation: p.MpPaymentId ?? '-',
+      refundId: refund?.MpRefundId ?? null,
+      reason: refund?.Reason ?? null,
+      days: p.Delivered ? p.Days : 0,
+    });
   }
 
   private saveMail(
@@ -841,6 +871,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       mailFailed,
     ] = await Promise.all([
       this.prisma.payment.findMany({
+        include: { Refund: { select: { Status: true } } },
         where,
         orderBy: { CreatedAt: 'desc' },
         take,
@@ -904,7 +935,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   async detailForAdmin(publicId: string) {
     const payment = await this.checkMail(await this.findByPublicId(publicId));
-    const [events, account] = await Promise.all([
+    const [events, account, refund] = await Promise.all([
       this.prisma.paymentEvent.findMany({
         where: {
           OR: [
@@ -921,9 +952,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         where: { memb___id: payment.AccountId },
         select: { AccountLevel: true, AccountExpireDate: true },
       }),
+      this.prisma.paymentRefund.findUnique({
+        where: { PaymentId: payment.Id },
+        select: { Status: true },
+      }),
     ]);
     return {
-      ...this.toAdmin(payment),
+      ...this.toAdmin({ ...payment, Refund: refund }),
       account: account
         ? {
             accountLevel: account.AccountLevel,
@@ -998,11 +1033,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         'El envío de mails está desactivado',
       );
     }
-    const kind: MailKind | null = payment.Revoked
-      ? 'revoked'
-      : payment.Delivered
-        ? 'activated'
-        : null;
+    const refunded = payment.Status === 'refunded';
+    const kind: MailKind | null =
+      payment.Revoked || refunded
+        ? 'revoked'
+        : payment.Delivered
+          ? 'activated'
+          : null;
     if (!kind) {
       throw new BadRequestException(
         'El pago no tiene un VIP acreditado ni quitado',
@@ -1056,10 +1093,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Lo que ve el admin. */
-  private toAdmin(p: Payment) {
+  private toAdmin(p: Payment & { Refund?: { Status: string } | null }) {
     return {
       ...this.toPublic(p),
       account: p.AccountId,
+      /** Por qué no se puede devolver desde el panel (null = se puede). */
+      refundBlocker: refundBlocker(p),
+      /** Última devolución pedida desde el panel, si hay. */
+      refundStatus: p.Refund?.Status ?? null,
       payerEmail: p.PayerEmail,
       mpPreferenceId: p.MpPreferenceId,
       vipLevelBefore: p.VipLevelBefore,

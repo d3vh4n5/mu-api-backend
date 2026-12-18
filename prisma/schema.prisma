@@ -558,6 +558,8 @@ model Payment {
   MailSentAt       DateTime? @db.DateTime
   MailCheckedAt    DateTime? @db.DateTime
 
+  Refund PaymentRefund?
+
   @@index([AccountId, CreatedAt], map: "IX_Payment_Account_Created")
   @@index([MailStatus, MailSentAt], map: "IX_Payment_MailStatus")
   @@index([Status, CreatedAt], map: "IX_Payment_Status_Created")
@@ -749,4 +751,58 @@ model AccountNotice {
 
   @@index([AccountId, ReadAt], map: "IX_AccountNotice_Account_Read")
   @@index([CreatedAt], map: "IX_AccountNotice_CreatedAt")
+}
+
+/// Devolución pedida desde el panel (una por pago).
+model PaymentRefund {
+  Id             Int       @id(map: "PK_PaymentRefund") @default(autoincrement())
+  PaymentId      Int       @unique(map: "UQ_PaymentRefund_Payment")
+  MpPaymentId    String    @db.VarChar(30)
+  MpRefundId     String?   @db.VarChar(30)
+  IdempotencyKey String    @db.VarChar(36)
+  Amount         Decimal   @db.Decimal(12, 2)
+  Currency       String    @db.Char(3)
+  /// processing | in_process | approved | rejected | uncertain
+  Status         String    @default("processing", map: "DF_PaymentRefund_Status") @db.VarChar(12)
+  Reason         String    @db.NVarChar(255)
+  RequestedBy    String    @db.VarChar(10)
+  RequestedAt    DateTime  @default(dbgenerated("getdate()"), map: "DF_PaymentRefund_RequestedAt") @db.DateTime
+  UpdatedAt      DateTime  @default(dbgenerated("getdate()"), map: "DF_PaymentRefund_UpdatedAt") @db.DateTime
+  CompletedAt    DateTime? @db.DateTime
+  Error          String?   @db.NVarChar(300)
+  Response       String?   @db.NVarChar(Max)
+  Payment        Payment   @relation(fields: [PaymentId], references: [Id], onDelete: NoAction, onUpdate: NoAction, map: "FK_PaymentRefund_Payment")
+
+  @@index([Status, UpdatedAt], map: "IX_PaymentRefund_Status")
+}
+
+/// Roles del panel web (no afectan al juego).
+model AdminRole {
+  Id          Int                   @id(map: "PK_AdminRole") @default(autoincrement())
+  Name        String                @unique(map: "UQ_AdminRole_Name") @db.NVarChar(40)
+  /// Dueño: todos los permisos, no se edita ni se borra
+  IsOwner     Boolean               @default(false, map: "DF_AdminRole_IsOwner")
+  CreatedAt   DateTime              @default(dbgenerated("getdate()"), map: "DF_AdminRole_CreatedAt") @db.DateTime
+  UpdatedAt   DateTime              @default(dbgenerated("getdate()"), map: "DF_AdminRole_UpdatedAt") @db.DateTime
+  Permissions AdminRolePermission[]
+  Members     AdminMember[]
+}
+
+model AdminRolePermission {
+  RoleId     Int
+  Permission String    @db.VarChar(40)
+  Role       AdminRole @relation(fields: [RoleId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AdminRolePermission_Role")
+
+  @@id([RoleId, Permission], map: "PK_AdminRolePermission")
+}
+
+/// Cuentas con acceso al panel.
+model AdminMember {
+  AccountId String    @id(map: "PK_AdminMember") @db.VarChar(10)
+  RoleId    Int
+  AddedBy   String    @db.VarChar(10)
+  AddedAt   DateTime  @default(dbgenerated("getdate()"), map: "DF_AdminMember_AddedAt") @db.DateTime
+  Role      AdminRole @relation(fields: [RoleId], references: [Id], onDelete: NoAction, onUpdate: NoAction, map: "FK_AdminMember_Role")
+
+  @@index([RoleId], map: "IX_AdminMember_Role")
 }

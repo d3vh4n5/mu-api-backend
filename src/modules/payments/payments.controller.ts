@@ -16,6 +16,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { RequirePermission } from '../../common/permissions/require-permission.decorator';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { OptionalReasonDto, ReasonDto } from '../admin/dto/admin.dto';
 import { PaymentsService } from './payments.service';
@@ -156,22 +157,26 @@ export class AdminPaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
   @Get()
+  @RequirePermission('payments.view')
   list(@Query() query: AdminPaymentListQueryDto) {
     return this.payments.listForAdmin(query);
   }
 
   @Get(':id')
+  @RequirePermission('payments.view')
   detail(@Param('id') id: string) {
     return this.payments.detailForAdmin(id);
   }
 
   @Post(':id/recheck')
+  @RequirePermission('payments.manage')
   @HttpCode(200)
   recheck(@Req() req: AuthRequest, @Param('id') id: string) {
     return this.payments.adminRecheck(this.actor(req), id);
   }
 
   @Post(':id/deliver')
+  @RequirePermission('payments.manage')
   @HttpCode(200)
   deliver(
     @Req() req: AuthRequest,
@@ -182,6 +187,7 @@ export class AdminPaymentsController {
   }
 
   @Post(':id/revoke')
+  @RequirePermission('payments.manage')
   @HttpCode(200)
   revoke(
     @Req() req: AuthRequest,
@@ -192,6 +198,7 @@ export class AdminPaymentsController {
   }
 
   @Post(':id/resend-mail')
+  @RequirePermission('payments.manage')
   @HttpCode(200)
   resendMail(@Req() req: AuthRequest, @Param('id') id: string) {
     return this.payments.adminResendMail(this.actor(req), id);

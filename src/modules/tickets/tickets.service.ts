@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { EmailService } from '../../common/email/email.service';
 import type { EmailRecipient } from '../../common/email/types';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ADMIN_CONTROL_CODES } from '../../common/guards/admin.guard';
+import type { Permission } from '../../common/permissions/permissions';
 import { AdminActor, writeAdminAudit } from '../../common/audit/admin-audit';
 import { serverNow } from '../benefits/server-clock';
 import type {
@@ -574,10 +574,22 @@ export class TicketsService {
     }
   }
 
-  /** SUPPORT_EMAIL (staff@) más el correo de cada cuenta admin, sin repetir. */
+  /** SUPPORT_EMAIL (staff@) más el correo de cada persona del equipo que puede ver tickets. */
   async staffRecipients(): Promise<EmailRecipient[]> {
+    const permission: Permission = 'tickets.view';
+    const members = await this.prisma.adminMember.findMany({
+      where: {
+        Role: {
+          OR: [
+            { IsOwner: true },
+            { Permissions: { some: { Permission: permission } } },
+          ],
+        },
+      },
+      select: { AccountId: true },
+    });
     const admins = await this.prisma.mEMB_INFO.findMany({
-      where: { ctl1_code: { in: ADMIN_CONTROL_CODES } },
+      where: { memb___id: { in: members.map((m) => m.AccountId) } },
       select: { memb___id: true, mail_addr: true },
     });
     const list: EmailRecipient[] = [

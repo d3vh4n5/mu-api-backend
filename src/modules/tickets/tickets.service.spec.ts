@@ -73,6 +73,9 @@ function setup(
 ) {
   const prisma = {
     $queryRaw: jest.fn().mockResolvedValue([{ now: SERVER_NOW }]),
+    adminMember: {
+      findMany: jest.fn().mockResolvedValue([{ AccountId: 'admin' }]),
+    },
     mEMB_INFO: {
       findFirst: jest.fn().mockResolvedValue(
         opts.account === undefined

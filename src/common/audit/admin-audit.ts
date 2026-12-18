@@ -13,7 +13,9 @@ export type AuditEntry = {
     | 'promotion'
     | 'payment'
     | 'ticket'
-    | 'play';
+    | 'play'
+    | 'role'
+    | 'member';
   target: string;
   reason?: string;
   details?: Record<string, unknown>;

@@ -1,4 +1,5 @@
 import { Controller, Get, Header } from '@nestjs/common';
+import { salesEnabled } from '../payments/refund-rules';
 import { buildVipCatalog } from './vip-plans';
 
 /**
@@ -10,9 +11,13 @@ export class VipController {
   @Get('plans')
   @Header('Cache-Control', 'public, max-age=60')
   getPlans() {
-    return buildVipCatalog(
+    const catalog = buildVipCatalog(
       process.env.VIP_WHATSAPP_NUMBER,
       process.env.MP_ENABLED === 'true' && !!process.env.MP_ACCESS_TOKEN,
     );
+    // Ventas pausadas: ni checkout ni WhatsApp, solo los planes
+    return salesEnabled()
+      ? { ...catalog, salesPaused: false }
+      : { ...catalog, checkout: false, contact: null, salesPaused: true };
   }
 }

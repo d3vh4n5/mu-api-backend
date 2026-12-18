@@ -16,6 +16,7 @@ import type { Request } from 'express';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { RequirePermission } from '../../common/permissions/require-permission.decorator';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { realClientIp } from '../../common/security/request-utils';
 import { NoticesService } from './notices.service';
@@ -64,16 +65,19 @@ export class AdminNoticesController {
   constructor(private readonly noticesService: NoticesService) {}
 
   @Get()
+  @RequirePermission('notices.view')
   list(@Query() query: NoticeListQueryDto) {
     return this.noticesService.listAdmin(query);
   }
 
   @Post()
+  @RequirePermission('notices.manage')
   send(@Req() req: AuthenticatedRequest & Request, @Body() dto: SendNoticeDto) {
     return this.noticesService.send(this.actor(req), dto);
   }
 
   @Delete(':id')
+  @RequirePermission('notices.manage')
   remove(
     @Req() req: AuthenticatedRequest & Request,
     @Param('id', ParseIntPipe) id: number,

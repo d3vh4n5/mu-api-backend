@@ -204,11 +204,18 @@ export class UserRepository {
 
     if (!result) return null;
 
+    const member = await this.prisma.adminMember.findUnique({
+      where: { AccountId: result.memb___id },
+      select: { AccountId: true },
+    });
+
     return {
       id: result.memb_guid,
       username: result.memb___id,
       name: result.memb_name,
       email: result.mail_addr ?? '',
+      /** Es del equipo: puede abrir el panel (sus permisos los da el rol). */
+      isStaff: !!member,
       passwordHash: result.memb__pwd,
       accountLevel: result.AccountLevel,
       controlCode: result.ctl1_code,

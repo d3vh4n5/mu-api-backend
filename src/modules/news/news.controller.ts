@@ -19,6 +19,7 @@ import { readNewsImage } from './news-images';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { RequirePermission } from '../../common/permissions/require-permission.decorator';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { NewsService } from './news.service';
 import {
@@ -68,26 +69,31 @@ export class AdminNewsController {
   constructor(private readonly newsService: NewsService) {}
 
   @Get()
+  @RequirePermission('news.view')
   list() {
     return this.newsService.listAdmin();
   }
 
   @Get(':id')
+  @RequirePermission('news.view')
   get(@Param('id', ParseIntPipe) id: number) {
     return this.newsService.getAdmin(id);
   }
 
   @Post('images')
+  @RequirePermission('news.manage')
   uploadImage(@Req() req: AdminRequest, @Body() dto: NewsImageUploadDto) {
     return this.newsService.uploadImage(this.actor(req), dto);
   }
 
   @Post()
+  @RequirePermission('news.manage')
   create(@Req() req: AdminRequest, @Body() dto: CreateNewsDto) {
     return this.newsService.create(this.actor(req), dto);
   }
 
   @Put(':id')
+  @RequirePermission('news.manage')
   update(
     @Req() req: AdminRequest,
     @Param('id', ParseIntPipe) id: number,
@@ -97,6 +103,7 @@ export class AdminNewsController {
   }
 
   @Delete(':id')
+  @RequirePermission('news.manage')
   @HttpCode(200)
   remove(@Req() req: AdminRequest, @Param('id', ParseIntPipe) id: number) {
     return this.newsService.remove(this.actor(req), id);

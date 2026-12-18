@@ -17,6 +17,7 @@ import type { Request } from 'express';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { RequirePermission } from '../../common/permissions/require-permission.decorator';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { realClientIp } from '../../common/security/request-utils';
 import { NewsInteractionsService } from './news-interactions.service';
@@ -136,11 +137,13 @@ export class AdminNewsPollController {
   constructor(private readonly interactions: NewsInteractionsService) {}
 
   @Get()
+  @RequirePermission('news.view')
   get(@Param('id', ParseIntPipe) id: number) {
     return this.interactions.adminPoll(id);
   }
 
   @Post('close')
+  @RequirePermission('news.manage')
   @HttpCode(200)
   close(
     @Req() req: AuthenticatedRequest,
@@ -150,6 +153,7 @@ export class AdminNewsPollController {
   }
 
   @Post('votes/:voteId/annul')
+  @RequirePermission('news.manage')
   @HttpCode(200)
   annul(
     @Req() req: AuthenticatedRequest,
@@ -160,6 +164,7 @@ export class AdminNewsPollController {
   }
 
   @Post('votes/:voteId/restore')
+  @RequirePermission('news.manage')
   @HttpCode(200)
   restore(
     @Req() req: AuthenticatedRequest,

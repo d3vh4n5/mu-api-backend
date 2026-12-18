@@ -16,6 +16,7 @@ import { IsIn, IsString, Length } from 'class-validator';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { RequirePermission } from '../../common/permissions/require-permission.decorator';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import {
   PLAY_MODES,
@@ -77,22 +78,26 @@ export class AdminPlayController {
   constructor(private readonly access: PlayAccessService) {}
 
   @Get()
+  @RequirePermission('play.view')
   list() {
     return this.access.list();
   }
 
   @Put('mode')
+  @RequirePermission('play.manage')
   setMode(@Req() req: Req, @Body() dto: PlayModeDto) {
     return this.access.setMode(actor(req), dto.mode);
   }
 
   @Post('accounts')
+  @RequirePermission('play.manage')
   @HttpCode(200)
   add(@Req() req: Req, @Body() dto: PlayAccountDto) {
     return this.access.add(actor(req), dto.username);
   }
 
   @Delete('accounts/:username')
+  @RequirePermission('play.manage')
   remove(@Req() req: Req, @Param('username') username: string) {
     return this.access.remove(actor(req), username);
   }

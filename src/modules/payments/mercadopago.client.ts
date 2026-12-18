@@ -29,11 +29,41 @@ export interface MpPayment {
   status_detail?: string;
   external_reference?: string | null;
   transaction_amount?: number;
+  transaction_amount_refunded?: number;
   currency_id?: string;
   payment_method_id?: string;
   payment_type_id?: string;
   date_approved?: string | null;
   payer?: { email?: string | null };
+}
+
+/** Devolución de MP (POST y GET /v1/payments/:id/refunds). */
+export interface MpRefund {
+  id: number;
+  payment_id?: number;
+  amount?: number;
+  status?: string;
+  date_created?: string;
+}
+
+/**
+ * Error de MP. `httpStatus` null = no hubo respuesta (corte o timeout): no se
+ * sabe si MP llegó a procesar el pedido.
+ */
+export class MpRequestError extends BadGatewayException {
+  constructor(
+    message: string,
+    readonly httpStatus: number | null,
+    readonly mpMessage?: string,
+  ) {
+    super(message);
+  }
+
+  /** MP lo rechazó seguro. 408, 409, 429 y 5xx no son concluyentes. */
+  get definitive(): boolean {
+    const s = this.httpStatus;
+    return s !== null && s >= 400 && s < 500 && ![408, 409, 429].includes(s);
+  }
 }
 
 /**
@@ -101,6 +131,23 @@ export class MercadoPagoClient {
     );
   }
 
+  /** Devuelve el total del pago. Con la misma clave no devuelve dos veces. */
+  refundPayment(id: string, idempotencyKey: string): Promise<MpRefund> {
+    return this.request<MpRefund>(
+      'POST',
+      `/v1/payments/${encodeURIComponent(id)}/refunds`,
+      {},
+      { 'X-Idempotency-Key': idempotencyKey },
+    );
+  }
+
+  listRefunds(id: string): Promise<MpRefund[]> {
+    return this.request<MpRefund[]>(
+      'GET',
+      `/v1/payments/${encodeURIComponent(id)}/refunds`,
+    );
+  }
+
   /** Contracargo (GET /v1/chargebacks/:id): trae los pagos afectados. */
   getChargeback(id: string): Promise<{ id: string; payments?: number[] }> {
     return this.request('GET', `/v1/chargebacks/${encodeURIComponent(id)}`);
@@ -148,7 +195,7 @@ export class MercadoPagoClient {
       });
     } catch (err) {
       this.logger.error(`${method} ${path}: ${(err as Error).message}`);
-      throw new BadGatewayException('No se pudo contactar a Mercado Pago');
+      throw new MpRequestError('No se pudo contactar a Mercado Pago', null);
     }
 
     const data = (await response.json().catch(() => ({}))) as T & {
@@ -158,8 +205,10 @@ export class MercadoPagoClient {
       this.logger.error(
         `${method} ${path} → ${response.status}: ${data.message ?? response.statusText}`,
       );
-      throw new BadGatewayException(
+      throw new MpRequestError(
         `Mercado Pago respondió ${response.status}`,
+        response.status,
+        data.message,
       );
     }
     return data;

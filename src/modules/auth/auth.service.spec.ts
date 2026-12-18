@@ -13,7 +13,7 @@ jest.mock('../../prisma/prisma.service', () => ({ PrismaService: class {} }));
 
 process.env.AUTH_RESET_SECRET = 'secreto-de-test';
 
-function setup(controlCode = '0', emailVerified = true) {
+function setup(controlCode = '0', emailVerified = true, isStaff = false) {
   const credentials = {
     id: 7,
     username: 'HansAdmin',
@@ -22,6 +22,7 @@ function setup(controlCode = '0', emailVerified = true) {
     passwordHash: wzMd5Password('Eva2026', 'HansAdmin'),
     accountLevel: 0,
     controlCode,
+    isStaff,
     emailVerified,
   };
   const userService = {
@@ -64,13 +65,22 @@ function setup(controlCode = '0', emailVerified = true) {
 
 describe('AuthService.login (contraseñas MD5 de WebZen)', () => {
   it('entra con la contraseña correcta', async () => {
-    const { service } = setup('32');
+    const { service } = setup('0', true, true);
     const result = await service.login({
       login: 'HansAdmin',
       password: 'Eva2026',
     });
     expect(result.access_token).toBe('token');
     expect(result.user.roles).toEqual(['user', 'admin']);
+  });
+
+  it('ser admin en el juego no da acceso al panel', async () => {
+    const { service } = setup('32');
+    const result = await service.login({
+      login: 'HansAdmin',
+      password: 'Eva2026',
+    });
+    expect(result.user.roles).toEqual(['user']);
   });
 
   it('entra con el email usando la clave del nombre guardado', async () => {

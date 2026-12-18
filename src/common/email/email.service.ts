@@ -553,6 +553,47 @@ export class EmailService {
     );
   }
 
+  /** Devolución de un pago, con o sin VIP acreditado. */
+  async sendRefundEmail(
+    recipient: EmailRecipient,
+    data: {
+      account: string;
+      amount: string;
+      operation: string;
+      refundId: string | null;
+      reason: string | null;
+      days: number;
+    },
+  ): Promise<SendTransacEmailResponse> {
+    const displayName = this.escapeHtml(recipient.name || data.account);
+    const rows: [string, string][] = [
+      ['Monto devuelto', data.amount],
+      ['N.º de operación MP', data.operation],
+    ];
+    if (data.refundId) rows.push(['N.º de devolución', data.refundId]);
+    if (data.reason) rows.push(['Motivo', data.reason]);
+    if (data.days > 0) rows.push(['Días de VIP quitados', `${data.days}`]);
+    const body = `
+      <tr>
+        <td style="padding:36px 32px 4px;">
+          <p style="margin:0 0 16px;font-size:18px;line-height:28px;color:#cfb279;">Hola, <strong>${displayName}</strong>.</p>
+          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">Te devolvimos el pago de la cuenta <strong style="color:#cfb279;">${this.escapeHtml(data.account)}</strong>. La plata vuelve por Mercado Pago y no tenés que hacer nada; cuánto tarda en verse depende del medio de pago.${data.days > 0 ? ' Se quitaron los días de VIP de esa compra.' : ''}</p>
+        </td>
+      </tr>
+      ${this.detailBox(rows)}
+      <tr>
+        <td style="padding:0 32px 8px;">
+          <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;">Guardá este correo como constancia. Nunca te vamos a pedir claves ni datos de tu tarjeta para devolverte la plata.</p>
+        </td>
+      </tr>
+      ${this.button(this.paymentsUrl(), 'Ver mis pagos')}`;
+    return this.sendEmail(
+      [recipient],
+      'Te devolvimos un pago en Mu Campana',
+      this.layout('Pago devuelto', 'Pago devuelto', body),
+    );
+  }
+
   /** Se quitaron los días de VIP de un pago (reembolso, contracargo o revisión). */
   async sendVipRevokedEmail(
     recipient: EmailRecipient,

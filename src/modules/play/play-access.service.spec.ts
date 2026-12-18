@@ -53,6 +53,7 @@ function fakePrisma(
   opts: { mode?: string; ctl?: number | null; listed?: boolean } = {},
 ) {
   return {
+    adminMember: { findUnique: jest.fn().mockResolvedValue(null) },
     playAccessSetting: {
       findUnique: jest
         .fn()

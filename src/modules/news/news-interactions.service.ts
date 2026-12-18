@@ -17,7 +17,7 @@ import {
   type AdminActor,
   writeAdminAudit,
 } from '../../common/audit/admin-audit';
-import { ADMIN_CONTROL_CODES } from '../../common/guards/admin.guard';
+import { can, loadAdminAccess } from '../../common/permissions/admin-access';
 import { webClientIps } from '../play/web-client';
 import { loadStaffNames } from '../tickets/staff-names';
 import {
@@ -405,11 +405,12 @@ export class NewsInteractionsService {
   }
 
   private async loadAccount(account: string): Promise<AccountInfo> {
-    const [member, stat, characters] = await Promise.all([
+    const [member, access, stat, characters] = await Promise.all([
       this.prisma.mEMB_INFO.findFirst({
         where: { memb___id: account },
-        select: { appl_days: true, ctl1_code: true },
+        select: { appl_days: true },
       }),
+      loadAdminAccess(this.prisma, account),
       this.prisma.mEMB_STAT.findUnique({
         where: { memb___id: account },
         select: { OnlineHours: true, IP: true },
@@ -421,7 +422,7 @@ export class NewsInteractionsService {
     ]);
     return {
       createdAt: member?.appl_days ?? null,
-      isAdmin: !!member && ADMIN_CONTROL_CODES.includes(member.ctl1_code),
+      isAdmin: can(access, 'news.manage'),
       onlineHours: stat?.OnlineHours ?? 0,
       gameIp: stat?.IP ?? null,
       characters: characters.map((c) => ({

@@ -19,8 +19,14 @@ type Account = {
 function createPrismaMock(
   accounts: Account[],
   characters: { Name: string; AccountID: string; CtlCode: number }[] = [],
+  members: string[] = [],
 ) {
   return {
+    adminMember: {
+      findUnique: jest.fn(({ where }: { where: { AccountId: string } }) =>
+        Promise.resolve(members.includes(where.AccountId) ? where : null),
+      ),
+    },
     $queryRaw: jest.fn(() => Promise.resolve([{ now: new Date() }])),
     mEMB_INFO: {
       findFirst: jest.fn(({ where }: { where: { memb___id: string } }) =>
@@ -113,6 +119,20 @@ describe('AdminService', () => {
       service.banAccount(actor, 'otro', 'test'),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('no permite banear a alguien del equipo', async () => {
+    const prisma = createPrismaMock([account('editor')], [], ['editor']);
+    const service = new AdminService(
+      prisma as never,
+      benefitsMock() as never,
+      {} as never,
+    );
+
+    await expect(
+      service.banAccount(actor, 'editor', 'test'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.mEMB_INFO.updateMany).not.toHaveBeenCalled();
   });
 
   it('falla si la cuenta no existe', async () => {

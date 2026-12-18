@@ -15,6 +15,7 @@ import {
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { RequirePermission } from '../../common/permissions/require-permission.decorator';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { BenefitsService } from './benefits.service';
 import {
@@ -38,21 +39,25 @@ export class AdminBenefitsController {
   constructor(private readonly benefitsService: BenefitsService) {}
 
   @Get('benefits')
+  @RequirePermission('benefits.view')
   overview() {
     return this.benefitsService.overview();
   }
 
   @Put('benefits/default')
+  @RequirePermission('benefits.manage')
   updateDefaults(@Req() req: AdminRequest, @Body() dto: BenefitDto) {
     return this.benefitsService.updateDefaults(this.actor(req), dto);
   }
 
   @Post('promotions')
+  @RequirePermission('benefits.manage')
   create(@Req() req: AdminRequest, @Body() dto: CreatePromotionDto) {
     return this.benefitsService.createPromotion(this.actor(req), dto);
   }
 
   @Put('promotions/:id')
+  @RequirePermission('benefits.manage')
   update(
     @Req() req: AdminRequest,
     @Param('id', ParseIntPipe) id: number,
@@ -62,12 +67,14 @@ export class AdminBenefitsController {
   }
 
   @Post('promotions/:id/cancel')
+  @RequirePermission('benefits.manage')
   @HttpCode(200)
   cancel(@Req() req: AdminRequest, @Param('id', ParseIntPipe) id: number) {
     return this.benefitsService.cancelPromotion(this.actor(req), id);
   }
 
   @Delete('promotions/:id')
+  @RequirePermission('benefits.manage')
   @HttpCode(200)
   remove(@Req() req: AdminRequest, @Param('id', ParseIntPipe) id: number) {
     return this.benefitsService.deletePromotion(this.actor(req), id);

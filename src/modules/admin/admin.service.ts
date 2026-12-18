@@ -290,7 +290,10 @@ export class AdminService {
     if (username === actor.username) {
       throw new BadRequestException('No podés banear tu propia cuenta');
     }
-    if (ADMIN_CONTROL_CODES.includes(account.ctl1_code)) {
+    const member = await this.prisma.adminMember.findUnique({
+      where: { AccountId: username },
+    });
+    if (member || ADMIN_CONTROL_CODES.includes(account.ctl1_code)) {
       throw new ForbiddenException(
         'No se puede banear una cuenta de administrador',
       );

@@ -19,6 +19,7 @@ import type { Request, Response } from 'express';
 import { ApiKeyGuard } from '../../common/guards/api-key.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
+import { RequirePermission } from '../../common/permissions/require-permission.decorator';
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { realClientIp } from '../../common/security/request-utils';
 import { TicketsService } from './tickets.service';
@@ -115,21 +116,25 @@ export class AdminTicketsController {
   constructor(private readonly ticketsService: TicketsService) {}
 
   @Get()
+  @RequirePermission('tickets.view')
   list(@Query() query: TicketListQueryDto) {
     return this.ticketsService.listAdmin(query.status ?? 'open');
   }
 
   @Get('summary')
+  @RequirePermission('tickets.view')
   summary() {
     return this.ticketsService.summary();
   }
 
   @Get(':id')
+  @RequirePermission('tickets.view')
   get(@Param('id', ParseIntPipe) id: number) {
     return this.ticketsService.getAdmin(id);
   }
 
   @Get(':id/attachments/:fileId')
+  @RequirePermission('tickets.view')
   async attachment(
     @Param('id', ParseIntPipe) id: number,
     @Param('fileId', ParseIntPipe) fileId: number,
@@ -142,6 +147,7 @@ export class AdminTicketsController {
   }
 
   @Post(':id/reply')
+  @RequirePermission('tickets.reply')
   @HttpCode(200)
   reply(
     @Req() req: AuthenticatedRequest & Request,
@@ -152,6 +158,7 @@ export class AdminTicketsController {
   }
 
   @Post(':id/reopen')
+  @RequirePermission('tickets.reply')
   @HttpCode(200)
   reopen(
     @Req() req: AuthenticatedRequest & Request,

@@ -21,6 +21,7 @@ import { LegalModule } from './modules/legal/legal.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { NoticesModule } from './modules/notices/notices.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { TeamModule } from './modules/team/team.module';
 import { PlayModule } from './modules/play/play.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
@@ -67,6 +68,7 @@ import { AppThrottlerGuard } from './common/security/app-throttler.guard';
     PaymentsModule,
     AnalyticsModule,
     PlayModule,
+    TeamModule,
     // ...devOnlyModules, // deshabilitado (ver arriba)
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],

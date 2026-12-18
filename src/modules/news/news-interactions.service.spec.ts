@@ -79,6 +79,9 @@ function setup(newsRow: Row | null = news()) {
       findUnique: jest.fn(() => Promise.resolve(null as Row | null)),
       update: jest.fn(() => Promise.resolve({})),
     },
+    adminMember: {
+      findUnique: jest.fn(() => Promise.resolve(null as Row | null)),
+    },
     mEMB_INFO: {
       findFirst: jest.fn(() =>
         Promise.resolve({
@@ -437,9 +440,13 @@ describe('NewsInteractionsService', () => {
 
     it('un admin borra cualquiera y queda auditado', async () => {
       const { prisma, service } = setup();
-      prisma.mEMB_INFO.findFirst.mockResolvedValue({
-        appl_days: new Date('2025-01-01T00:00:00Z'),
-        ctl1_code: '8',
+      prisma.adminMember.findUnique.mockResolvedValue({
+        AccountId: 'admin',
+        Role: {
+          Name: 'Editor',
+          IsOwner: false,
+          Permissions: [{ Permission: 'news.manage' }],
+        },
       });
       prisma.newsComment.findFirst.mockResolvedValue({
         Id: 5,
@@ -458,9 +465,13 @@ describe('NewsInteractionsService', () => {
 
   it('el visitante logueado recibe sus personajes, GM primero y después por resets', async () => {
     const { prisma, service } = setup();
-    prisma.mEMB_INFO.findFirst.mockResolvedValue({
-      appl_days: new Date('2025-01-01T00:00:00Z'),
-      ctl1_code: '8',
+    prisma.adminMember.findUnique.mockResolvedValue({
+      AccountId: 'admin',
+      Role: {
+        Name: 'Editor',
+        IsOwner: false,
+        Permissions: [{ Permission: 'news.manage' }],
+      },
     });
     prisma.character.findMany.mockResolvedValue([
       { Name: 'Chico', ResetCount: 1, MasterResetCount: 0 },
