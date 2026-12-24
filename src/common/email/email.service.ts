@@ -538,7 +538,7 @@ export class EmailService {
         ['Plan', `VIP ${data.days} días`],
         ['Monto', data.amount],
         ['VIP activo hasta', data.expiresAt],
-        ['N.º de operación MP', data.operation],
+        ['N.º de operación', data.operation],
       ])}
       <tr>
         <td style="padding:0 32px 8px;">
@@ -568,7 +568,7 @@ export class EmailService {
     const displayName = this.escapeHtml(recipient.name || data.account);
     const rows: [string, string][] = [
       ['Monto devuelto', data.amount],
-      ['N.º de operación MP', data.operation],
+      ['N.º de operación', data.operation],
     ];
     if (data.refundId) rows.push(['N.º de devolución', data.refundId]);
     if (data.reason) rows.push(['Motivo', data.reason]);
@@ -620,7 +620,7 @@ export class EmailService {
       </tr>
       ${this.detailBox([
         ['Días quitados', `${data.days}`],
-        ['N.º de operación MP', data.operation],
+        ['N.º de operación', data.operation],
       ])}
       <tr>
         <td style="padding:0 32px 8px;">

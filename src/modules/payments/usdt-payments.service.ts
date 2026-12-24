@@ -10,6 +10,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Payment } from '../../../generated/prisma/client.js';
+import { AdminActor, writeAdminAudit } from '../../common/audit/admin-audit';
 import { PrismaService } from '../../prisma/prisma.service';
 import { findVipOption } from '../vip/vip-plans';
 import {
@@ -18,11 +19,7 @@ import {
   NpPayment,
 } from './nowpayments.client';
 import { PARTIALLY_PAID, mapNpStatus } from './nowpayments-rules';
-import {
-  PaymentStatus,
-  REVOKE_STATUSES,
-  canTransition,
-} from './payment-rules';
+import { PaymentStatus, REVOKE_STATUSES, canTransition } from './payment-rules';
 import { Buyer, PaymentsService } from './payments.service';
 import { salesEnabled } from './refund-rules';
 
@@ -202,6 +199,34 @@ export class UsdtPaymentsService implements OnModuleInit, OnModuleDestroy {
       status: payment.Status,
       statusDetail: payment.StatusDetail,
       delivered: payment.Delivered,
+    };
+  }
+
+  /**
+   * Reconsulta pedida desde el panel. null = no es una orden USDT (la atiende
+   * Mercado Pago).
+   */
+  async adminRecheck(actor: AdminActor, publicId: string) {
+    const payment = GUID.test(publicId)
+      ? await this.prisma.payment.findUnique({
+          where: { PublicId: publicId.toLowerCase() },
+        })
+      : null;
+    if (payment?.Provider !== NOWPAYMENTS) return null;
+    if (!this.np.enabled || !payment.NpPaymentId) {
+      throw new ServiceUnavailableException(
+        'No se puede consultar este cobro en NOWPayments',
+      );
+    }
+    const result = (await this.sync(payment.NpPaymentId, 'admin')) ?? payment;
+    await writeAdminAudit(this.prisma, actor, {
+      action: 'payment.recheck',
+      targetType: 'payment',
+      target: publicId.toLowerCase(),
+      details: { account: payment.AccountId, status: result.Status },
+    });
+    return {
+      message: `Estado actual: ${result.Status}${result.Delivered ? ' (acreditado)' : ''}`,
     };
   }
 

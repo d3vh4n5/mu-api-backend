@@ -25,6 +25,8 @@ type Row = {
   MpPaymentId: string | null;
   Delivered: boolean;
   Revoked: boolean;
+  Provider?: string;
+  NpPaymentId?: string | null;
 };
 
 function row(overrides: Partial<Row> = {}): Row {
@@ -409,5 +411,137 @@ describe('PaymentsService: reclamos, contracargos y mails', () => {
         Note: expect.stringContaining('manual, por juan'),
       }),
     });
+  });
+});
+
+describe('PaymentsService con órdenes en USDT', () => {
+  const actor = { username: 'admin' };
+  const partial = () =>
+    row({
+      Provider: 'nowpayments',
+      Status: 'pending',
+      StatusDetail: 'partially_paid',
+      Days: 15,
+      Amount: 3,
+      Currency: 'USD',
+    });
+
+  it('la conciliación de Mercado Pago no consulta ni vence órdenes USDT', async () => {
+    const { service, prisma } = setup(null);
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    await service.reconcile();
+    prisma.payment.findMany = jest.fn(() => Promise.resolve([])) as never;
+    Object.assign(prisma.payment, { count: jest.fn(() => Promise.resolve(0)) });
+    await service.listForAccount('player', {});
+
+    const sql = [
+      ...prisma.$queryRaw.mock.calls,
+      ...prisma.$executeRaw.mock.calls,
+    ].map((call) => (call as unknown as [string[]])[0].join('?'));
+    expect(sql).toHaveLength(5);
+    for (const q of sql) expect(q).toContain("[Provider] = 'mercadopago'");
+  });
+
+  it('el total del mes separa pesos de USDT', async () => {
+    const { service, prisma } = setup(null);
+    const aggregate = jest.fn(({ where }: { where: { Currency: string } }) =>
+      Promise.resolve({
+        _sum: { Amount: where.Currency === 'ARS' ? 2500 : 8 },
+        _count: { _all: 1 },
+      }),
+    );
+    Object.assign(prisma.payment, {
+      aggregate,
+      findMany: jest.fn(() => Promise.resolve([])),
+      count: jest.fn(() => Promise.resolve(0)),
+      groupBy: jest.fn(() => Promise.resolve([])),
+    });
+    prisma.$queryRaw.mockResolvedValue([{ now: new Date() }] as never);
+
+    const { summary } = await service.listForAdmin({});
+
+    expect(summary.monthApprovedAmount).toBe(2500);
+    expect(summary.monthApprovedUsdt).toBe(8);
+  });
+
+  it('el admin acepta un pago incompleto dando un motivo', async () => {
+    const ctx = setup(partial());
+    ctx.prisma.$executeRaw.mockImplementation((strings) => {
+      if (strings.join('?').includes("SET [Status] = 'approved'")) {
+        Object.assign(ctx.get()!, { Status: 'approved' });
+      }
+      return Promise.resolve(1);
+    });
+    Object.assign(ctx.prisma, {
+      adminAuditLog: { create: jest.fn(() => Promise.resolve({})) },
+    });
+
+    await ctx.service.adminDeliver(actor, PUBLIC_ID, 'faltó un centavo');
+
+    expect(ctx.deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin motivo no acepta un pago incompleto', async () => {
+    const ctx = setup(partial());
+    await expect(
+      ctx.service.adminDeliver(actor, PUBLIC_ID),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(ctx.deliver).not.toHaveBeenCalled();
+  });
+
+  it('expone el proveedor y el número de operación', async () => {
+    const ctx = setup(
+      row({
+        Provider: 'nowpayments',
+        NpPaymentId: '900',
+        Status: 'approved',
+        Delivered: true,
+      }),
+    );
+    await expect(
+      ctx.service.detailForAccount('player', PUBLIC_ID),
+    ).resolves.toMatchObject({ provider: 'nowpayments', operation: '900' });
+  });
+
+  it('el mail muestra el monto en USDT y el id de NOWPayments', async () => {
+    const paid = row({
+      Provider: 'nowpayments',
+      NpPaymentId: '900',
+      Status: 'approved',
+      Delivered: true,
+      Days: 15,
+      Amount: 3,
+      Currency: 'USD',
+    });
+    const { prisma, mp } = setup(paid);
+    Object.assign(prisma, {
+      mEMB_INFO: {
+        findFirst: jest.fn(() =>
+          Promise.resolve({ mail_addr: 'j@example.com', memb_name: 'Juan' }),
+        ),
+      },
+    });
+    const email = {
+      sendVipActivatedEmail: jest.fn(() => Promise.resolve({})),
+    };
+    const service = new PaymentsService(
+      prisma as never,
+      mp as never,
+      email as never,
+    );
+    Object.assign(prisma, {
+      adminAuditLog: { create: jest.fn(() => Promise.resolve({})) },
+    });
+
+    await service.adminResendMail(actor, PUBLIC_ID);
+
+    expect(email.sendVipActivatedEmail).toHaveBeenCalledWith(
+      expect.anything() as unknown,
+      expect.objectContaining({
+        amount: '3,00 USDT',
+        operation: '900',
+      }) as unknown,
+    );
   });
 });

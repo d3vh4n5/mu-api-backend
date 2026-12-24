@@ -194,10 +194,9 @@ describe('UsdtPaymentsService.sync', () => {
     expect(first.get()?.Status).toBe('approved');
     expect(first.payments.deliver).toHaveBeenCalledTimes(1);
 
-    const again = await syncWith(
-      row({ Status: 'approved', Delivered: true }),
-      { payment_status: 'finished' },
-    );
+    const again = await syncWith(row({ Status: 'approved', Delivered: true }), {
+      payment_status: 'finished',
+    });
     expect(again.payments.deliver).not.toHaveBeenCalled();
   });
 
@@ -254,10 +253,9 @@ describe('UsdtPaymentsService.sync', () => {
   });
 
   it('refunded de un pago acreditado quita el VIP', async () => {
-    const ctx = await syncWith(
-      row({ Status: 'approved', Delivered: true }),
-      { payment_status: 'refunded' },
-    );
+    const ctx = await syncWith(row({ Status: 'approved', Delivered: true }), {
+      payment_status: 'refunded',
+    });
     expect(ctx.payments.revoke).toHaveBeenCalledTimes(1);
   });
 });
