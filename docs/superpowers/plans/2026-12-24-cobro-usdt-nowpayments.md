@@ -197,3 +197,27 @@ it('valida la firma con las claves ordenadas en todos los niveles', () => {
 - [ ] **Step 2:** `DEPLOY_VPS.md`: variables nuevas en el VPS, `npm run prisma:migrate`, webhook público. Commit.
 - [ ] **Step 3: Prueba en el navegador local** con `NOWPAYMENTS_ENABLED=true`: crear orden de 15 días, ver dirección y monto, ver la orden en "Mis pagos" y en el panel.
 - [ ] **Step 4: Prueba con plata real** (la hace el usuario): pagar una orden desde otra app y confirmar que el VIP se acredita solo y cuánto llegó al saldo. Deja verificado el segundo punto "A verificar" del spec. No marcar como terminado sin este paso.
+
+---
+
+## Estado al 2026-12-24
+
+Tareas 1 a 6 programadas y revisadas, salvo el paso 4 de la tarea 6 (pago real).
+Ramas `feat/cobro-usdt` en `mu-api-backend` y `mu-front`, sin unir a `main`.
+
+### Pendiente
+- [ ] NOWPayments: revisar "Payment covering" (tolerancia) y "Default payment status" (dejar en partially paid).
+- [ ] VPS: variables nuevas (ver `docs/DEPLOY_VPS.md`) y unir las ramas a `main`.
+- [ ] Pago real de 3 USDT: se acredita solo y aparece un evento `webhook` en el historial.
+- [ ] Mirar en el navegador `/vip`, la página de pago y el panel.
+
+### Menores sin resolver
+- Una orden devuelta sigue mostrando "Pago acreditado" en su página.
+- `amount_mismatch` muestra "confirmando" sin mandar a un ticket.
+- Si falla la acreditación al aceptar un pago incompleto, no queda quién lo aceptó.
+- La conciliación toma 100 órdenes; con más, las viejas no se revisan.
+- "Comprobante" aparece en pagos USDT reembolsados y no funciona.
+- El 401 del paso de verificación del VPS no detecta una clave mal cargada.
+- Con MP apagado, `/vip` muestra además "Pagos no disponibles" o WhatsApp.
+- Menciones a Mercado Pago en "Mi cuenta"; la auditoría no guarda el id de NOWPayments.
+- Ya pasaba antes: las migraciones se ordenan alfabéticamente y una base nueva no se crea con `migrate deploy`.
