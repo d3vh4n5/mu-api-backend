@@ -179,7 +179,7 @@ export class EmailService {
       ])}
       <tr>
         <td style="padding:8px 32px 36px;">
-          <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;">La vamos a revisar y te responderemos a este correo. Si corresponde, el reembolso se hace por el mismo medio de pago (Mercado Pago) y se quitan los beneficios VIP de esa compra.</p>
+          <p style="margin:0;font-size:14px;line-height:23px;color:#b5a5c6;">La vamos a revisar y te responderemos a este correo. Si corresponde, el reembolso se hace por el mismo medio con el que pagaste y se quitan los beneficios VIP de esa compra.</p>
         </td>
       </tr>`;
     return this.sendEmail(
@@ -577,7 +577,7 @@ export class EmailService {
       <tr>
         <td style="padding:36px 32px 4px;">
           <p style="margin:0 0 16px;font-size:18px;line-height:28px;color:#cfb279;">Hola, <strong>${displayName}</strong>.</p>
-          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">Te devolvimos el pago de la cuenta <strong style="color:#cfb279;">${this.escapeHtml(data.account)}</strong>. La plata vuelve por Mercado Pago y no tenés que hacer nada; cuánto tarda en verse depende del medio de pago.${data.days > 0 ? ' Se quitaron los días de VIP de esa compra.' : ''}</p>
+          <p style="margin:0;font-size:15px;line-height:25px;color:#b5a5c6;">Te devolvimos el pago de la cuenta <strong style="color:#cfb279;">${this.escapeHtml(data.account)}</strong>. La plata vuelve por el mismo medio con el que pagaste y no tenés que hacer nada; cuánto tarda en verse depende del medio de pago.${data.days > 0 ? ' Se quitaron los días de VIP de esa compra.' : ''}</p>
         </td>
       </tr>
       ${this.detailBox(rows)}

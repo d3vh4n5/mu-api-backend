@@ -51,10 +51,17 @@ export class NowPaymentsWebhookController {
       this.logger.warn('Aviso con firma inválida o sin clave configurada');
       throw new UnauthorizedException('Firma inválida');
     }
-    const id = (body as { payment_id?: string | number } | null)?.payment_id;
+    const { payment_id: id, parent_payment_id: parent } = (body ?? {}) as {
+      payment_id?: string | number;
+      parent_payment_id?: string | number | null;
+    };
     if (id === undefined) return { ok: true, ignored: true };
     // Si falla responde 5xx y NOWPayments reintenta
-    await this.usdt.sync(String(id), 'webhook');
+    await this.usdt.sync(
+      String(id),
+      'webhook',
+      parent ? String(parent) : undefined,
+    );
     return { ok: true };
   }
 }

@@ -27,7 +27,17 @@ describe('NowPaymentsWebhookController', () => {
   it('con firma válida consulta el cobro', async () => {
     const { usdt, controller } = setup('s');
     await controller.nowpayments(body, sig);
-    expect(usdt.sync).toHaveBeenCalledWith('900', 'webhook');
+    expect(usdt.sync).toHaveBeenCalledWith('900', 'webhook', undefined);
+  });
+
+  it('pasa el id del cobro original de un depósito repetido', async () => {
+    const { usdt, controller } = setup('s');
+    const repeated = { parent_payment_id: 900, payment_id: 901 };
+    await controller.nowpayments(
+      repeated,
+      createHmac('sha512', 's').update(JSON.stringify(repeated)).digest('hex'),
+    );
+    expect(usdt.sync).toHaveBeenCalledWith('901', 'webhook', '900');
   });
 
   it.each([

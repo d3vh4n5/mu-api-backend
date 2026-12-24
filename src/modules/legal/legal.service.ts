@@ -152,7 +152,7 @@ export class LegalService {
   }
 
   /**
-   * El pago del pedido: por N.º de operación de MP; si no, el último pago
+   * El pago del pedido: por N.º de operación (MP o NOWPayments); si no, el último pago
    * cobrado de la cuenta; si no, el último cobrado con ese correo.
    */
   private async findPayment(email: string, account: string, operation: string) {
@@ -169,13 +169,16 @@ export class LegalService {
       PaidAt: true,
       DeliveredAt: true,
       MpPaymentId: true,
+      NpPaymentId: true,
     } as const;
     const latestPaid = { PaidAt: { not: null } };
     const newest = { PaidAt: 'desc' } as const;
 
     if (operation) {
       const byOperation = await this.prisma.payment.findFirst({
-        where: { MpPaymentId: operation },
+        where: {
+          OR: [{ MpPaymentId: operation }, { NpPaymentId: operation }],
+        },
         select,
         orderBy: { Id: 'desc' },
       });
@@ -203,10 +206,18 @@ export class LegalService {
     if (payment) {
       rows.push([
         'Pago',
-        `#${payment.Id} · VIP nivel ${payment.PlanLevel} · ${payment.Days} días · ${payment.Currency} ${payment.Amount.toFixed(2)}`,
+        `#${payment.Id} · VIP nivel ${payment.PlanLevel} · ${payment.Days} días · ${
+          // Los pagos en USDT se guardan como 'USD'
+          payment.Currency === 'USD'
+            ? `${payment.Amount.toFixed(2).replace('.', ',')} USDT`
+            : `${payment.Currency} ${payment.Amount.toFixed(2)}`
+        }`,
       ]);
       rows.push(['Cuenta del pago', payment.AccountId]);
-      rows.push(['N.º de operación MP', payment.MpPaymentId || '-']);
+      rows.push([
+        'N.º de operación',
+        payment.MpPaymentId || payment.NpPaymentId || '-',
+      ]);
       rows.push([
         'Estado',
         payment.Status + (payment.Revoked ? ' (revocado)' : ''),

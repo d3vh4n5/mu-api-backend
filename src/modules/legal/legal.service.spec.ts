@@ -57,7 +57,7 @@ describe('LegalService.review', () => {
 
     expect(prisma.payment.findFirst).toHaveBeenCalledTimes(1);
     expect(prisma.payment.findFirst.mock.calls[0][0].where).toEqual({
-      MpPaymentId: '123456',
+      OR: [{ MpPaymentId: '123456' }, { NpPaymentId: '123456' }],
     });
     expect(review.payment?.Id).toBe(7);
     expect(review.check).toEqual({ flags: [], daysSincePurchase: 4 });
@@ -109,5 +109,28 @@ describe('LegalService.review', () => {
     expect(
       email.sendWithdrawalNotice.mock.calls[0][1].review.alerts,
     ).toHaveLength(1);
+  });
+});
+
+describe('LegalService con pagos en USDT', () => {
+  it('el aviso al staff muestra el monto en USDT y el N.º de NOWPayments', async () => {
+    const { prisma, email, service } = setup();
+    prisma.payment.findFirst.mockResolvedValue(
+      paymentRow({
+        Amount: { toFixed: () => '3.00' },
+        Currency: 'USD',
+        MpPaymentId: null,
+        NpPaymentId: '900',
+      }),
+    );
+
+    await service.requestWithdrawal(
+      { email: 'a@b.com', account: 'eva', operation: '900' },
+      '1.2.3.4',
+    );
+
+    const notice = JSON.stringify(email.sendWithdrawalNotice.mock.calls[0][1]);
+    expect(notice).toContain('3,00 USDT');
+    expect(notice).toContain('["N.º de operación","900"]');
   });
 });

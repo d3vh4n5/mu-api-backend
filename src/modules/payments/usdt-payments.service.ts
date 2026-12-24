@@ -231,18 +231,38 @@ export class UsdtPaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Consulta el cobro en NOWPayments (nunca se confía en el aviso) y lo aplica. */
-  async sync(npPaymentId: string, source: Source): Promise<Payment | null> {
+  async sync(
+    npPaymentId: string,
+    source: Source,
+    /** parent_payment_id del aviso firmado: la consulta puede no traerlo. */
+    parentId?: string,
+  ): Promise<Payment | null> {
     if (!/^\d{1,30}$/.test(npPaymentId)) {
       throw new BadRequestException('Id de pago inválido');
     }
     const np = await this.np.getPayment(npPaymentId);
-    const repeated = !!np.parent_payment_id;
-    const payment = await this.prisma.payment.findFirst({
+    const parent = np.parent_payment_id ?? parentId;
+    let repeated = !!parent;
+    let payment = await this.prisma.payment.findFirst({
       where: {
-        NpPaymentId: String(repeated ? np.parent_payment_id : np.payment_id),
+        NpPaymentId: String(parent || np.payment_id),
         Provider: NOWPAYMENTS,
       },
     });
+    // Un cobro que no es el de la orden pero la nombra: solo se registra en su
+    // historial, nunca acredita
+    if (!payment && np.order_id && GUID.test(np.order_id)) {
+      const order = await this.prisma.payment.findUnique({
+        where: { PublicId: np.order_id.toLowerCase() },
+      });
+      if (
+        order?.Provider === NOWPAYMENTS &&
+        order.NpPaymentId !== String(np.payment_id)
+      ) {
+        payment = order;
+        repeated = true;
+      }
+    }
     const note = (text: string, statusDetail?: string) =>
       this.payments.event(payment?.Id ?? null, null, source, {
         status: np.payment_status,
@@ -251,10 +271,14 @@ export class UsdtPaymentsService implements OnModuleInit, OnModuleDestroy {
       });
 
     if (!payment) {
+      this.logger.warn(`Cobro ${np.payment_id} sin orden asociada: revisar`);
       await note(`Cobro ${np.payment_id} sin orden asociada`);
       return null;
     }
     if (repeated) {
+      this.logger.warn(
+        `Depósito repetido (cobro ${np.payment_id}) en ${payment.PublicId}: revisar`,
+      );
       await note(
         `Depósito repetido (cobro ${np.payment_id}, ${np.actually_paid ?? '?'} USDT): revisar, no se acredita solo`,
       );
@@ -291,9 +315,13 @@ export class UsdtPaymentsService implements OnModuleInit, OnModuleDestroy {
             [PaidAt] = CASE WHEN ${isApproved} = 1 AND [PaidAt] IS NULL THEN GETDATE() ELSE [PaidAt] END,
             [UpdatedAt] = GETDATE()
         WHERE [Id] = ${payment.Id} AND [Status] = ${current}`;
+      const received =
+        detail === PARTIALLY_PAID
+          ? ` · llegaron ${np.actually_paid ?? '?'} de ${np.pay_amount} USDT`
+          : '';
       await note(
         updated
-          ? `${current} -> ${status}`
+          ? `${current} -> ${status}${received}`
           : 'Cambió en paralelo, se ignora este aviso',
         detail ?? undefined,
       );

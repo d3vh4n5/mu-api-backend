@@ -252,6 +252,40 @@ describe('UsdtPaymentsService.sync', () => {
     expect(ctx.notes.join()).toContain('revisar');
   });
 
+  it('el aviso firmado marca el depósito repetido aunque la consulta no lo diga', async () => {
+    const ctx = setup(row());
+    ctx.np.getPayment.mockResolvedValue(
+      npPayment({ payment_id: '901', payment_status: 'finished' }),
+    );
+    await ctx.service.sync('901', 'webhook', '900');
+    expect(ctx.payments.deliver).not.toHaveBeenCalled();
+    expect(ctx.notes.join()).toContain('revisar');
+    expect(ctx.payments.event.mock.calls[0][0]).toBe(1);
+  });
+
+  it('un cobro desconocido de una orden queda en su historial, sin acreditar', async () => {
+    const ctx = setup(row());
+    ctx.np.getPayment.mockResolvedValue(
+      npPayment({
+        payment_id: '901',
+        order_id: PUBLIC_ID,
+        payment_status: 'finished',
+      }),
+    );
+    await ctx.service.sync('901', 'webhook');
+    expect(ctx.payments.deliver).not.toHaveBeenCalled();
+    expect(ctx.notes.join()).toContain('revisar');
+    expect(ctx.payments.event.mock.calls[0][0]).toBe(1);
+  });
+
+  it('un pago incompleto deja registrado cuánto llegó', async () => {
+    const ctx = await syncWith(row(), {
+      payment_status: 'partially_paid',
+      actually_paid: 0.1,
+    });
+    expect(ctx.notes.join()).toContain('llegaron 0.1 de 3 USDT');
+  });
+
   it('refunded de un pago acreditado quita el VIP', async () => {
     const ctx = await syncWith(row({ Status: 'approved', Delivered: true }), {
       payment_status: 'refunded',
