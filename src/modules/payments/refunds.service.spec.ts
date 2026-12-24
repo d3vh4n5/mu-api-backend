@@ -210,6 +210,12 @@ describe('refundBlocker', () => {
     }
   });
 
+  it('un pago en USDT se devuelve a mano', () => {
+    expect(refundBlocker(payment({ Provider: 'nowpayments' }))).toBe(
+      'Pago en USDT: devolvelo a mano',
+    );
+  });
+
   it('MP_SALES_ENABLED=false pausa las ventas', () => {
     expect(salesEnabled({})).toBe(true);
     expect(salesEnabled({ MP_SALES_ENABLED: 'false' })).toBe(false);

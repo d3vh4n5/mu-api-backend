@@ -14,10 +14,18 @@ export class VipController {
     const catalog = buildVipCatalog(
       process.env.VIP_WHATSAPP_NUMBER,
       process.env.MP_ENABLED === 'true' && !!process.env.MP_ACCESS_TOKEN,
+      process.env.NOWPAYMENTS_ENABLED === 'true' &&
+        !!process.env.NOWPAYMENTS_API_KEY,
     );
     // Ventas pausadas: ni checkout ni WhatsApp, solo los planes
     return salesEnabled()
       ? { ...catalog, salesPaused: false }
-      : { ...catalog, checkout: false, contact: null, salesPaused: true };
+      : {
+          ...catalog,
+          checkout: false,
+          usdtCheckout: false,
+          contact: null,
+          salesPaused: true,
+        };
   }
 }

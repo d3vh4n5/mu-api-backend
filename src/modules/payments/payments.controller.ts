@@ -20,6 +20,7 @@ import { RequirePermission } from '../../common/permissions/require-permission.d
 import type { AdminActor } from '../../common/audit/admin-audit';
 import { OptionalReasonDto, ReasonDto } from '../admin/dto/admin.dto';
 import { PaymentsService } from './payments.service';
+import { UsdtPaymentsService } from './usdt-payments.service';
 import { verifyMpSignature } from './payment-rules';
 import {
   AdminPaymentListQueryDto,
@@ -154,7 +155,10 @@ export class AccountPaymentsController {
 @Controller('admin/payments')
 @UseGuards(ApiKeyGuard, JwtAuthGuard, AdminGuard)
 export class AdminPaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly usdt: UsdtPaymentsService,
+  ) {}
 
   @Get()
   @RequirePermission('payments.view')
@@ -171,8 +175,12 @@ export class AdminPaymentsController {
   @Post(':id/recheck')
   @RequirePermission('payments.manage')
   @HttpCode(200)
-  recheck(@Req() req: AuthRequest, @Param('id') id: string) {
-    return this.payments.adminRecheck(this.actor(req), id);
+  async recheck(@Req() req: AuthRequest, @Param('id') id: string) {
+    const actor = this.actor(req);
+    return (
+      (await this.usdt.adminRecheck(actor, id)) ??
+      this.payments.adminRecheck(actor, id)
+    );
   }
 
   @Post(':id/deliver')

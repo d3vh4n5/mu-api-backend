@@ -41,6 +41,22 @@ iniciar el servicio. La caída dura solo ese cambio.
 - La versión anterior queda en `dist.old`, `node_modules.old` y
   `generated.old` hasta la próxima actualización.
 
+## Pagos en USDT (NOWPayments)
+
+1. Antes de actualizar, agregar al `.env` del VPS (ver `.env.example`):
+   `NOWPAYMENTS_ENABLED=true`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`
+   y `NOWPAYMENTS_IPN_URL` con la URL pública
+   `.../api/v2/payments/webhook/nowpayments`.
+2. Actualizar la API (la migración `23_payment_nowpayments` corre con
+   `prisma migrate deploy`) y después el front.
+3. Comprobar el aviso de pago: un POST sin firma a esa URL tiene que
+   responder 401.
+4. La plata queda en el saldo de NOWPayments; se retira a mano. Las
+   devoluciones también son manuales.
+5. Para apagar solo estas compras: `NOWPAYMENTS_ENABLED=false` (deja de
+   consultar las órdenes abiertas). Para pausar ventas sin perder pagos en
+   curso: `MP_SALES_ENABLED=false`.
+
 ## Primera migración desde la API Express
 
 1. Hacer backup de `C:\API` completo (sobre todo `.env` y `public\`). El primer

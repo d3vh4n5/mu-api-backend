@@ -557,12 +557,18 @@ model Payment {
   MailDetail       String?   @db.VarChar(200)
   MailSentAt       DateTime? @db.DateTime
   MailCheckedAt    DateTime? @db.DateTime
+  /// mercadopago | nowpayments (migración 23)
+  Provider         String    @default("mercadopago", map: "DF_Payment_Provider") @db.VarChar(12)
+  NpPaymentId      String?   @db.VarChar(30)
+  PayAddress       String?   @db.VarChar(64)
+  PayAmount        Decimal?  @db.Decimal(18, 8)
 
   Refund PaymentRefund?
 
   @@index([AccountId, CreatedAt], map: "IX_Payment_Account_Created")
   @@index([MailStatus, MailSentAt], map: "IX_Payment_MailStatus")
   @@index([Status, CreatedAt], map: "IX_Payment_Status_Created")
+  @@index([NpPaymentId], map: "IX_Payment_NpPaymentId")
 }
 
 /// Notificaciones de MP y cambios de estado de un Payment.

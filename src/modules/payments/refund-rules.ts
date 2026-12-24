@@ -8,6 +8,7 @@ export type RefundablePayment = {
   StatusDetail: string | null;
   MpPaymentId: string | null;
   PaidAt: Date | null;
+  Provider?: string;
 };
 
 /**
@@ -22,6 +23,7 @@ export function refundBlocker(
   if (p.Status === 'refunded') return 'Ya fue devuelto';
   if (p.Status === 'charged_back') return 'Tiene un contracargo';
   if (p.Status !== 'approved') return 'El pago no está aprobado';
+  if (p.Provider === 'nowpayments') return 'Pago en USDT: devolvelo a mano';
   if (!p.MpPaymentId) return 'No tiene número de operación de Mercado Pago';
   if (p.StatusDetail === 'in_mediation') {
     return 'Tiene un reclamo abierto: resolvelo en Mercado Pago';

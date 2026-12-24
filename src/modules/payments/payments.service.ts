@@ -52,11 +52,20 @@ function formatServerDate(value: Date | null): string {
 }
 
 function formatMoney(amount: number, currency: string): string {
+  // En la base los pagos en USDT son 'USD' (la columna es CHAR(3))
+  if (currency === 'USD') {
+    return `${amount.toFixed(2).replace('.', ',')} USDT`;
+  }
   return new Intl.NumberFormat('es-AR', {
     style: 'currency',
     currency,
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+/** Número de operación en el proveedor que cobró. */
+function operationOf(p: Payment): string | null {
+  return p.MpPaymentId ?? p.NpPaymentId ?? null;
 }
 
 /** Valor de DeliveredBy/RevokedBy: 'auto' o 'admin:<cuenta>'. */
@@ -431,7 +440,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         note: `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (${admin ? `manual, por ${admin}` : 'automático'})`,
       });
       this.logger.log(
-        `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (pago ${payment.MpPaymentId})`,
+        `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (${payment.Provider} ${operationOf(payment) ?? payment.PublicId})`,
       );
       // Solo la llamada que acreditó manda el mail (no se duplica)
       void this.sendMail(payment.Id, 'activated');
@@ -549,7 +558,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
               account: p.AccountId,
               days: p.Days,
               amount: formatMoney(Number(p.Amount), p.Currency),
-              operation: p.MpPaymentId ?? '-',
+              operation: operationOf(p) ?? '-',
               expiresAt: formatServerDate(p.VipExpiresAfter),
             })
           : p.Status === 'refunded'
@@ -557,7 +566,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             : await this.email!.sendVipRevokedEmail(to, {
                 account: p.AccountId,
                 days: p.Days,
-                operation: p.MpPaymentId ?? '-',
+                operation: operationOf(p) ?? '-',
                 reason: p.RevokedBy?.startsWith('admin')
                   ? 'manual'
                   : p.Status === 'refunded' || p.Status === 'charged_back'
@@ -606,7 +615,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return this.email!.sendRefundEmail(to, {
       account: p.AccountId,
       amount: formatMoney(Number(p.Amount), p.Currency),
-      operation: p.MpPaymentId ?? '-',
+      operation: operationOf(p) ?? '-',
       refundId: refund?.MpRefundId ?? null,
       reason: refund?.Reason ?? null,
       days: p.Delivered ? p.Days : 0,
@@ -710,16 +719,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     try {
       const open = await this.prisma.$queryRaw<Payment[]>`
         SELECT TOP 30 * FROM [dbo].[Payment]
-        WHERE ([Status] = 'created' AND [CreatedAt] > DATEADD(HOUR, -3, GETDATE()))
+        WHERE [Provider] = 'mercadopago'
+          AND (([Status] = 'created' AND [CreatedAt] > DATEADD(HOUR, -3, GETDATE()))
            OR ([Status] = 'pending' AND [CreatedAt] > DATEADD(HOUR, -72, GETDATE()))
-           OR ([Status] = 'approved' AND [Delivered] = 0 AND ISNULL([StatusDetail], '') <> 'amount_mismatch')
+           OR ([Status] = 'approved' AND [Delivered] = 0 AND ISNULL([StatusDetail], '') <> 'amount_mismatch'))
         ORDER BY [CreatedAt] DESC`;
       // Una vez por día (y al arrancar): pendientes de 72 h a STALE_PENDING_DAYS
       if (Date.now() - this.lastStalePendingCheck >= DAILY_MS) {
         this.lastStalePendingCheck = Date.now();
         const stale = await this.prisma.$queryRaw<Payment[]>`
           SELECT TOP 50 * FROM [dbo].[Payment]
-          WHERE [Status] = 'pending'
+          WHERE [Provider] = 'mercadopago' AND [Status] = 'pending'
             AND [CreatedAt] <= DATEADD(HOUR, -72, GETDATE())
             AND [CreatedAt] > DATEADD(DAY, ${-STALE_PENDING_DAYS}, GETDATE())
           ORDER BY [CreatedAt] DESC`;
@@ -731,7 +741,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         this.lastDeliveredCheck = Date.now();
         const delivered = await this.prisma.$queryRaw<Payment[]>`
           SELECT TOP 500 * FROM [dbo].[Payment]
-          WHERE [Status] = 'approved' AND [Delivered] = 1 AND [Revoked] = 0
+          WHERE [Provider] = 'mercadopago'
+            AND [Status] = 'approved' AND [Delivered] = 1 AND [Revoked] = 0
             AND [MpPaymentId] IS NOT NULL
             AND [PaidAt] > DATEADD(DAY, ${-CHARGEBACK_WINDOW_DAYS}, GETDATE())
           ORDER BY [PaidAt] DESC`;
@@ -749,7 +760,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.$executeRaw`
         UPDATE [dbo].[Payment]
         SET [Status] = 'expired', [UpdatedAt] = GETDATE()
-        WHERE [Status] = 'created' AND [CreatedAt] < DATEADD(HOUR, -24, GETDATE())`;
+        WHERE [Provider] = 'mercadopago'
+          AND [Status] = 'created' AND [CreatedAt] < DATEADD(HOUR, -24, GETDATE())`;
       await this.checkOpenMails();
     } catch (err) {
       this.logger.error(`Conciliación: ${(err as Error).message}`);
@@ -789,7 +801,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
     const open = await this.prisma.$queryRaw<Payment[]>`
       SELECT TOP 5 * FROM [dbo].[Payment]
-      WHERE [AccountId] = ${username}
+      WHERE [AccountId] = ${username} AND [Provider] = 'mercadopago'
         AND (([Status] = 'created' AND [CreatedAt] > DATEADD(HOUR, -3, GETDATE()))
           OR ([Status] = 'pending' AND [CreatedAt] > DATEADD(DAY, ${-STALE_PENDING_DAYS}, GETDATE()))
           OR ([Status] = 'approved' AND [Delivered] = 0))
@@ -864,6 +876,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       items,
       total,
       month,
+      monthUsdt,
       byStatus,
       undelivered,
       stalePending,
@@ -878,15 +891,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         skip,
       }),
       this.prisma.payment.count({ where }),
-      this.prisma.payment.aggregate({
-        where: {
-          Status: 'approved',
-          Revoked: false,
-          PaidAt: { gte: monthStart },
-        },
-        _sum: { Amount: true },
-        _count: { _all: true },
-      }),
+      this.approvedSince(monthStart, VIP_CURRENCY),
+      this.approvedSince(monthStart, 'USD'),
       this.prisma.payment.groupBy({
         by: ['Status'],
         where: { CreatedAt: { gte: monthStart } },
@@ -920,7 +926,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       summary: {
         currency: VIP_CURRENCY,
         monthApprovedAmount: Number(month._sum.Amount ?? 0),
-        monthApprovedCount: month._count._all,
+        monthApprovedCount: month._count._all + monthUsdt._count._all,
+        monthApprovedUsdt: Number(monthUsdt._sum.Amount ?? 0),
         monthByStatus: Object.fromEntries(
           byStatus.map((s) => [s.Status, s._count._all]),
         ),
@@ -931,6 +938,20 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         mailFailed,
       },
     };
+  }
+
+  /** Cobrado y vigente desde una fecha, en una sola moneda. */
+  private approvedSince(since: Date, currency: string) {
+    return this.prisma.payment.aggregate({
+      where: {
+        Status: 'approved',
+        Revoked: false,
+        Currency: currency,
+        PaidAt: { gte: since },
+      },
+      _sum: { Amount: true },
+      _count: { _all: true },
+    });
   }
 
   async detailForAdmin(publicId: string) {
@@ -997,7 +1018,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async adminDeliver(actor: AdminActor, publicId: string, reason?: string) {
-    const payment = await this.findByPublicId(publicId);
+    let payment = await this.findByPublicId(publicId);
+    if (
+      payment.Provider === 'nowpayments' &&
+      payment.Status === 'pending' &&
+      payment.StatusDetail === 'partially_paid'
+    ) {
+      payment = await this.acceptPartial(payment, reason);
+    }
     if (payment.Status !== 'approved') {
       throw new BadRequestException('Solo se acreditan pagos aprobados');
     }
@@ -1009,6 +1037,23 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return {
       message: `VIP de ${payment.Days} días acreditado a ${payment.AccountId}`,
     };
+  }
+
+  /** Da por bueno un pago en USDT que llegó por menos de lo pedido. */
+  private async acceptPartial(payment: Payment, reason?: string) {
+    if (!reason?.trim()) {
+      throw new BadRequestException(
+        'Indicá el motivo para aceptar un pago incompleto',
+      );
+    }
+    const updated = await this.prisma.$executeRaw`
+      UPDATE [dbo].[Payment]
+      SET [Status] = 'approved', [PaidAt] = GETDATE(), [UpdatedAt] = GETDATE()
+      WHERE [Id] = ${payment.Id} AND [Status] = 'pending' AND [StatusDetail] = 'partially_paid'`;
+    if (!updated) {
+      throw new BadRequestException('El pago cambió: volvé a abrirlo');
+    }
+    return this.findByPublicId(payment.PublicId.toLowerCase());
   }
 
   async adminRevoke(actor: AdminActor, publicId: string, reason: string) {
@@ -1081,6 +1126,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       statusDetail: p.StatusDetail,
       paymentMethod: p.PaymentMethod,
       mpPaymentId: p.MpPaymentId,
+      provider: p.Provider ?? 'mercadopago',
+      operation: operationOf(p),
       delivered: p.Delivered,
       deliveredMode: byMode(p.DeliveredBy),
       revoked: p.Revoked,
@@ -1122,7 +1169,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private event(
+  /** Historial del pago (también lo usa el cobro en USDT). */
+  event(
     paymentId: number | null,
     mpPaymentId: string | null,
     source: EventSource,

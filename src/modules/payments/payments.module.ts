@@ -11,15 +11,31 @@ import {
 import { PaymentsService } from './payments.service';
 import { AdminRefundsController } from './refunds.controller';
 import { RefundsService } from './refunds.service';
+import { NowPaymentsClient } from './nowpayments.client';
+import {
+  AccountUsdtPaymentsController,
+  NowPaymentsWebhookController,
+} from './usdt-payments.controller';
+import { UsdtPaymentsService } from './usdt-payments.service';
 
 @Module({
   imports: [AuthModule, EmailModule],
   controllers: [
     PaymentsWebhookController,
+    NowPaymentsWebhookController,
+    // Antes que AccountPaymentsController (que tiene GET :id)
+    AccountUsdtPaymentsController,
     AccountPaymentsController,
     AdminPaymentsController,
     AdminRefundsController,
   ],
-  providers: [PaymentsService, RefundsService, MercadoPagoClient, AdminGuard],
+  providers: [
+    PaymentsService,
+    UsdtPaymentsService,
+    RefundsService,
+    MercadoPagoClient,
+    NowPaymentsClient,
+    AdminGuard,
+  ],
 })
 export class PaymentsModule {}
