@@ -1122,7 +1122,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private event(
+  /** Historial del pago (también lo usa el cobro en USDT). */
+  event(
     paymentId: number | null,
     mpPaymentId: string | null,
     source: EventSource,
