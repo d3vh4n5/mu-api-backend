@@ -23,6 +23,8 @@ export interface VipPriceOption {
   days: number;
   /** Precio final en VIP_CURRENCY, sin decimales. */
   price: number;
+  /** Precio en USDT (pagos desde otros países). Sin valor = no se vende así. */
+  usdt?: number;
 }
 
 interface VipPlanDefinition {
@@ -45,8 +47,8 @@ const PLANS: VipPlanDefinition[] = [
     drop: '60%',
     options: [
       { days: 7, price: 2_500 },
-      { days: 15, price: 4_500 },
-      { days: 30, price: 7_500 },
+      { days: 15, price: 4_500, usdt: 3 },
+      { days: 30, price: 7_500, usdt: 5 },
     ],
   },
 ];
@@ -70,16 +72,19 @@ export function findVipOption(level: number, days: number) {
 /**
  * @param checkout true si se puede pagar online con Mercado Pago (Checkout
  * Pro). Con false la web vuelve al cobro por WhatsApp.
+ * @param usdtCheckout true si se puede pagar en USDT (NOWPayments).
  */
 export function buildVipCatalog(
   whatsappRaw: string | undefined | null,
   checkout = false,
+  usdtCheckout = false,
 ) {
   const whatsapp = normalizeWhatsapp(whatsappRaw);
   return {
     currency: VIP_CURRENCY,
     paymentMethods: ['mercadopago'],
     checkout,
+    usdtCheckout,
     contact: whatsapp
       ? { whatsapp, whatsappUrl: `https://wa.me/${whatsapp}` }
       : null,

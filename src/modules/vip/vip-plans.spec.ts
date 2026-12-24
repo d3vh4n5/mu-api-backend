@@ -71,4 +71,14 @@ describe('vip-plans', () => {
       expect(cur.price / cur.days).toBeLessThan(prev.price / prev.days);
     }
   });
+
+  it('vende USDT solo en 15 y 30 días', () => {
+    const catalog = buildVipCatalog('', false, true);
+    expect(catalog.usdtCheckout).toBe(true);
+    expect(catalog.plans[0].options.map((o) => [o.days, o.usdt])).toEqual([
+      [7, undefined],
+      [15, 3],
+      [30, 5],
+    ]);
+  });
 });
