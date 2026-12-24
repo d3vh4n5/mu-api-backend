@@ -440,7 +440,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         note: `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (${admin ? `manual, por ${admin}` : 'automático'})`,
       });
       this.logger.log(
-        `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (pago ${payment.MpPaymentId})`,
+        `VIP acreditado: ${payment.Days} días a ${payment.AccountId} (${payment.Provider} ${operationOf(payment) ?? payment.PublicId})`,
       );
       // Solo la llamada que acreditó manda el mail (no se duplica)
       void this.sendMail(payment.Id, 'activated');

@@ -431,8 +431,10 @@ describe('PaymentsService con órdenes en USDT', () => {
     prisma.$queryRaw.mockResolvedValue([]);
 
     await service.reconcile();
-    prisma.payment.findMany = jest.fn(() => Promise.resolve([])) as never;
-    Object.assign(prisma.payment, { count: jest.fn(() => Promise.resolve(0)) });
+    Object.assign(prisma.payment, {
+      findMany: jest.fn(() => Promise.resolve([])),
+      count: jest.fn(() => Promise.resolve(0)),
+    });
     await service.listForAccount('player', {});
 
     const sql = [
