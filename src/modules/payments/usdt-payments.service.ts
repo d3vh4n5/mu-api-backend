@@ -280,9 +280,29 @@ export class UsdtPaymentsService implements OnModuleInit, OnModuleDestroy {
         `Depósito repetido (cobro ${np.payment_id}) en ${payment.PublicId}: revisar`,
       );
       await note(
-        `Depósito repetido (cobro ${np.payment_id}, ${np.actually_paid ?? '?'} USDT): revisar, no se acredita solo`,
+        `Depósito repetido (cobro ${np.payment_id}, ${np.actually_paid ?? '?'} USDT${np.payin_hash ? `, hash ${np.payin_hash}` : ''}): revisar, no se acredita solo`,
       );
       return payment;
+    }
+    // Datos del comprobante del jugador: se guardan en cada consulta (también
+    // completa pagos viejos al reconsultar desde el panel)
+    const payinHash = np.payin_hash?.slice(0, 100) || null;
+    const paid =
+      np.actually_paid === undefined || np.actually_paid === null
+        ? null
+        : Number(np.actually_paid);
+    if (
+      (payinHash && payinHash !== payment.PayinHash) ||
+      (paid !== null &&
+        (payment.ActuallyPaid === null ||
+          payment.ActuallyPaid === undefined ||
+          Number(payment.ActuallyPaid) !== paid))
+    ) {
+      await this.prisma.$executeRaw`
+        UPDATE [dbo].[Payment]
+        SET [PayinHash] = ISNULL(${payinHash}, [PayinHash]),
+            [ActuallyPaid] = ISNULL(${paid}, [ActuallyPaid])
+        WHERE [Id] = ${payment.Id}`;
     }
     const mapped = mapNpStatus(np.payment_status);
     if (!mapped) {

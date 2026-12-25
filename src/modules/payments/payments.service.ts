@@ -980,7 +980,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     ]);
     return {
       ...this.toAdmin({ ...payment, Refund: refund }),
-      account: account
+      /** VIP actual de la cuenta (account es el nombre, como en la lista). */
+      accountVip: account
         ? {
             accountLevel: account.AccountLevel,
             expiresAt: account.AccountExpireDate,
@@ -1150,6 +1151,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       refundStatus: p.Refund?.Status ?? null,
       payerEmail: p.PayerEmail,
       mpPreferenceId: p.MpPreferenceId,
+      /** USDT: con esto se valida el comprobante del jugador. */
+      payAddress: p.PayAddress,
+      payAmount: p.PayAmount === null ? null : Number(p.PayAmount),
+      payinHash: p.PayinHash,
+      actuallyPaid: p.ActuallyPaid === null ? null : Number(p.ActuallyPaid),
       vipLevelBefore: p.VipLevelBefore,
       vipExpiresBefore: p.VipExpiresBefore,
       revokedAt: p.RevokedAt,

@@ -26,6 +26,8 @@ function row(overrides: Record<string, unknown> = {}) {
     NpPaymentId: '900',
     PayAddress: '0xabc',
     PayAmount: 3,
+    PayinHash: null as string | null,
+    ActuallyPaid: null as number | null,
     Delivered: false,
     Revoked: false,
     ...overrides,
@@ -53,6 +55,13 @@ function setup(
         }
         if (current && sql.includes("SET [Status] = 'cancelled'")) {
           current = { ...current, Status: 'cancelled' };
+        }
+        if (current && sql.includes('SET [PayinHash] = ')) {
+          current = {
+            ...current,
+            PayinHash: values[0] as string | null,
+            ActuallyPaid: values[1] as number | null,
+          };
         }
         if (current && sql.includes('SET [NpPaymentId] = ?')) {
           current = {
@@ -236,6 +245,44 @@ describe('UsdtPaymentsService.sync', () => {
       payment_status: 'finished',
     });
     expect(ctx.payments.deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('guarda el hash de la transacción y cuánto llegó', async () => {
+    const ctx = await syncWith(row(), {
+      payment_status: 'finished',
+      actually_paid: 3.000453,
+      payin_hash: '0x9e54',
+    });
+    expect(ctx.get()).toMatchObject({
+      PayinHash: '0x9e54',
+      ActuallyPaid: 3.000453,
+    });
+  });
+
+  it('completa el hash de un pago ya acreditado al reconsultar', async () => {
+    const ctx = await syncWith(row({ Status: 'approved', Delivered: true }), {
+      payment_status: 'finished',
+      actually_paid: 3.000453,
+      payin_hash: '0x9e54',
+    });
+    expect(ctx.get()?.PayinHash).toBe('0x9e54');
+    expect(ctx.payments.deliver).not.toHaveBeenCalled();
+  });
+
+  it('el depósito repetido deja su hash en el historial', async () => {
+    const ctx = setup(row());
+    ctx.np.getPayment.mockResolvedValue(
+      npPayment({
+        payment_id: '901',
+        parent_payment_id: '900',
+        payment_status: 'finished',
+        actually_paid: 1,
+        payin_hash: '0xotro',
+      }),
+    );
+    await ctx.service.sync('901', 'webhook');
+    expect(ctx.notes.join()).toContain('0xotro');
+    expect(ctx.get()?.PayinHash).toBeNull();
   });
 
   it('un depósito repetido no acredita y queda para revisar', async () => {

@@ -259,6 +259,54 @@ describe('PaymentsService.detailForAccount', () => {
   });
 });
 
+describe('PaymentsService.detailForAdmin', () => {
+  function detailSetup(overrides: Partial<Row> & Record<string, unknown>) {
+    const ctx = setup(row(overrides));
+    Object.assign(ctx.prisma, {
+      mEMB_INFO: {
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            AccountLevel: 2,
+            AccountExpireDate: new Date('2027-01-08T16:07:00Z'),
+          }),
+        ),
+      },
+    });
+    Object.assign(ctx.prisma.paymentEvent, {
+      findMany: jest.fn(() => Promise.resolve([])),
+    });
+    return ctx;
+  }
+
+  it('la cuenta es el nombre y el VIP actual va aparte', async () => {
+    const ctx = detailSetup({});
+    const detail = await ctx.service.detailForAdmin(PUBLIC_ID);
+    expect(detail.account).toBe('player');
+    expect(detail.accountVip).toEqual({
+      accountLevel: 2,
+      expiresAt: new Date('2027-01-08T16:07:00Z'),
+    });
+  });
+
+  it('un pago en USDT trae los datos para validar el comprobante', async () => {
+    const ctx = detailSetup({
+      Provider: 'nowpayments',
+      NpPaymentId: '6369669080',
+      PayAddress: '0x4E29',
+      PayAmount: '3',
+      PayinHash: '0x9e54',
+      ActuallyPaid: '3.000453',
+    });
+    const detail = await ctx.service.detailForAdmin(PUBLIC_ID);
+    expect(detail).toMatchObject({
+      payAddress: '0x4E29',
+      payAmount: 3,
+      payinHash: '0x9e54',
+      actuallyPaid: 3.000453,
+    });
+  });
+});
+
 describe('PaymentsService.reconcile', () => {
   function reconcileSetup() {
     const prisma = {
