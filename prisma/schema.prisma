@@ -562,6 +562,9 @@ model Payment {
   NpPaymentId      String?   @db.VarChar(30)
   PayAddress       String?   @db.VarChar(64)
   PayAmount        Decimal?  @db.Decimal(18, 8)
+  /// Hash de la transacción del jugador y monto que llegó (migración 24)
+  PayinHash        String?   @db.VarChar(100)
+  ActuallyPaid     Decimal?  @db.Decimal(18, 8)
 
   Refund PaymentRefund?
 

@@ -15,6 +15,8 @@ export interface NpPayment {
   pay_address: string;
   pay_amount: number;
   actually_paid?: number;
+  /** Hash de la transacción con la que pagó el jugador (el de su comprobante). */
+  payin_hash?: string | null;
   price_amount: number;
   price_currency: string;
   pay_currency: string;
